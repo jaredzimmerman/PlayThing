@@ -1,0 +1,2 @@
+ts	id	event	commit	hash	note	result
+2026-11-28T10:38:18Z	waived-src	waive	faf7cc7		review-only run on an existing codebase; behavior covered by scripts/smoke.mjs (12 checks) and 5 judge rounds instead of property ledger	waived

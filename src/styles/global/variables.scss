@@ -1,0 +1,135 @@
+/**
+ * Global: Variables.
+ * -----------------------------------------------------------------------------
+ * Design tokens. Base values are PlayThing's own (see
+ * PlayThing/src/styles/global/variables.scss + typography.scss):
+ *   spacing m/l/xl = 1rem / 1.5rem / 2rem
+ *   font-size-base 16px, body weight 400, heading weight 900
+ *   h1 2em / -1.25px, h2 1.5em / -0.5px, body line-height 1.1
+ *   colours: text #fff, secondary #000, now-playing bg #301934,
+ *            Spotify #1db954, de-facto muted text #5c5c5c
+ * PlayThing's components universally set `font-family: Inter` while the
+ * global token named Source Sans Pro (with a src-less @font-face) — that
+ * split is what produced mixed fonts. The Portal edition resolves it to
+ * ONE family: Inter, bundled locally via @fontsource-variable/inter
+ * (imported in main.ts), exposed as --font-body everywhere.
+ *
+ * Portal additions below extend PlayThing's scale on an 8pt grid:
+ * page margin, spacing steps, and a clamp()-bounded type scale so no
+ * text can flow off screen at 2160×1440, 1920×1080, or 1600×1067.
+ *
+ * v3 scale pass (2026-11-27): this is a 10-foot UI — a 14–15.6"
+ * Portal+ in a kitchen/dining room, read from 2–10 ft. v2 was too
+ * small (14px labels, modest art, dead black space). v3 raises the
+ * floor: NO visible text below 1.5rem (24px) at 2160px wide, every
+ * step vw-scaled so it stays proportional at 1600px, art dominates
+ * the frame, rows/touch targets grow. Muted text is lightened from
+ * PlayThing's #5c5c5c to #9a9a9a for distance legibility (on black,
+ * #5c5c5c is ~3.5:1 — unreadable across a room).
+ */
+
+:root {
+  /* PlayThing spacing (original tokens, kept) */
+  --spacing-m: 1rem;
+  --spacing-l: 1.5rem;
+  --spacing-xl: 2rem;
+
+  /* 8pt spacing scale (extends the originals: m=2, l=3, xl=4 steps) */
+  --space-1: 0.5rem; /* 8px  */
+  --space-2: 1rem; /* 16px = --spacing-m  */
+  --space-3: 1.5rem; /* 24px = --spacing-l  */
+  --space-4: 2rem; /* 32px = --spacing-xl */
+  --space-6: 3rem; /* 48px */
+  --space-8: 4rem; /* 64px */
+
+  /* One page margin for every screen + pill alignment.
+     v3: tightened so content owns more of the frame. */
+  --page-margin: clamp(2rem, 3vw, 4rem);
+
+  /* PlayThing colours (original tokens, kept) */
+  --colour-background-now-playing: #301934;
+  --color-text-primary: #fff;
+  --colour-text-secondary: #000;
+  --color-brand-spotify: #1db954;
+  /* De-facto muted text used across PlayThing settings/components.
+     v3: #5c5c5c → #9a9a9a — same role, legible from across a room. */
+  --color-text-muted: #9a9a9a;
+  --color-hairline: rgba(255, 255, 255, 0.12);
+
+  /* Type — one family, bundled Inter Variable */
+  --font-size-base: 16px;
+  --font-body: 'Inter Variable', Inter, -apple-system, 'Segoe UI', sans-serif;
+  --font-weight-body: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-heading: 900;
+
+  --body-line-height: 1.1;
+
+  /* Clamp-bounded type scale — v3, 10-foot UI (read from 2–10 ft).
+     Floor: nothing visible below 1.5rem/24px at 2160px wide.
+     Computed at 2160 / 1600:
+       track 125px / 93px · artist 60px / 48px · screen-title 56px / 42px
+       section 40px / 32px · row 43px / 32px · row-sub 36px / 27px
+       label 30px / 24px · body 32px / 26px */
+  --type-track: clamp(3.5rem, 5.8vw, 8rem); /* 56–128px, overridden per text-size option */
+  --type-artist: clamp(2.25rem, 3vw, 3.75rem); /* 36–60px */
+  --type-screen-title: clamp(2.25rem, 2.6vw, 3.5rem); /* 36–56px, 600, .1em, uppercase */
+  --type-section: clamp(1.75rem, 2vw, 2.5rem); /* 28–40px, 600, .1em, uppercase */
+  --type-row: clamp(1.75rem, 2vw, 2.75rem); /* 28–44px */
+  --type-row-sub: clamp(1.5rem, 1.7vw, 2.25rem); /* 24–36px */
+  --type-label: clamp(1.5rem, 1.5vw, 1.875rem); /* 24–30px, 600, .1em, uppercase — the floor */
+  --type-body: clamp(1.5rem, 1.6vw, 2rem); /* 24–32px */
+
+  /* Touch targets (Portal is touch-first, used standing in a kitchen) */
+  --touch-min: 4.5rem; /* 72px */
+  --row-height: 6.5rem; /* 104px list rows */
+
+  /* Album art. Original token: min(max(768px, 38.4vmin), 80vh) — kept
+     for reference; the Portal layouts use the two steps below.
+     v3: art dominates — regular layout ~58% of viewport height,
+     art-only (away tier) ~78%, near full height. Both bounded so
+     art + text share the grid without overflow. */
+  --album-art-size: min(max(768px, 38.4vmin), 80vh);
+  /* Album-art-only geometry (Jared, 2026-12-15). The cover itself is
+     centered on the screen, not the cover plus whatever chrome happens
+     to be showing. Its size therefore reserves the progress bar,
+     controls, gaps, and a bottom margin in the half of the screen
+     below center, and the same amount above. Controls can fade in
+     below it without moving or resizing it, and without overflowing. */
+  /* Half the former clamp(0.875rem, 1.6vh, 1.5rem), and half the
+     former --space-2 gap under the art (Jared, 2026-12-15). */
+  --progress-height: clamp(0.4375rem, 0.8vh, 0.75rem);
+  --progress-gap: calc(var(--space-2) / 2);
+  /* Art-only controls are slightly more compact than the text layout
+     (Jared, 2026-12-15: the cover could still be a bit bigger). The
+     row was reserving 120 CSS px plus generous gaps in both halves of
+     a screen-centered layout, so every pixel there cost the cover two.
+     At 96px the targets are still large, and the cover gains about
+     9% without moving off center or pushing chrome off screen. */
+  --art-controls-height: 6rem;
+  --art-controls-gap: 0.75rem;
+  --art-only-below: calc(
+    var(--progress-gap) + var(--progress-height) + var(--art-controls-gap) +
+      var(--art-controls-height) + 0.5rem
+  );
+  --art-only-size: min(
+    80vmin,
+    calc(100vh - (2 * var(--art-only-below))),
+    calc(100vw - (2 * var(--page-margin)))
+  );
+  /* Art-only Spotlight box: 36% wider than the cover it sits behind,
+     so the glow spills past the art more than the original 55vw box
+     did against the old cover, without reaching the screen edges.
+     BlobBackground also reduces the orbit and fades the glow out well
+     inside the frame in this mode. */
+  --blob-art-only-size: calc(var(--art-only-size) * 1.36);
+  /* 64vmin, up from 58 (Jared, 2026-12-15). At the Portal viewport
+     that leaves about 920 CSS px for text and the 664px controls row. */
+  --art-regular-size: clamp(24rem, 64vmin, 60rem); /* 384–960px */
+  /* One corner radius for the cover and the progress bar under it
+     (Jared, 2026-12-15). 10px is what the rendered cover image
+     already used; the placeholder and bar had drifted to 8 and 6. */
+  --art-radius: 10px;
+}

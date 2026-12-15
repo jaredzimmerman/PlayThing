@@ -1,0 +1,75 @@
+/**
+ * Component: Authorise
+ * -----------------------------------------------------------------------------
+ * First-run / login screen. Rewritten for PlayThing-Portal (100x-judge
+ * F47): Portal+ kitchen copy, type on the 10-foot scale, product
+ * palette (no Spotify green, no developer links).
+ */
+.authorise {
+  align-items: center;
+  background-color: #000;
+  color: var(--color-text-primary);
+  display: flex;
+  flex-flow: column nowrap;
+  height: 100vh;
+  justify-content: center;
+  padding: var(--page-margin);
+  font-family: var(--font-body);
+  text-align: center;
+
+  &__heading {
+    font-size: var(--type-screen-title);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin: 0 0 var(--space-4);
+  }
+
+  &__copy {
+    max-width: 60rem;
+    font-size: var(--type-row);
+    line-height: 1.4;
+    margin: 0 0 var(--space-6);
+  }
+
+  &__button {
+    background: none;
+    border: 3px solid #fff;
+    border-radius: 999px;
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: var(--type-section);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    min-height: var(--touch-min);
+    padding: var(--space-2) var(--space-6);
+    margin-bottom: var(--space-5);
+  }
+
+  &__settings {
+    background: none;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    border-radius: 999px;
+    color: #fff;
+    font-family: var(--font-body);
+    font-size: var(--type-label);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    min-height: var(--touch-min);
+    padding: var(--space-2) var(--space-5);
+    margin-bottom: var(--space-4);
+  }
+
+  &__alt {
+    color: var(--color-text-muted);
+    font-size: var(--type-label);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin: 0;
+  }
+}

@@ -1,0 +1,2 @@
+id	kind	property	covers	covers_hash	command	level	red	status	checked_at	commit	ran_hash
+waived-src	waived	review-only run on an existing codebase; behavior covered by scripts/smoke.mjs (12 checks) and 5 judge rounds instead of property ledger	src	3211d29616ff264b				waived	2026-11-28T10:38:18Z	faf7cc7	

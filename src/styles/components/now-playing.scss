@@ -1,0 +1,22 @@
+/**
+ * Component: Now Playing.
+ * -----------------------------------------------------------------------------
+ * Styles for the 'Now Playing' screen.
+ *
+ * Portal refinement: layout is owned by Player.vue (one grid, clamp
+ * type). This file keeps only PlayThing's original non-layout tokens
+ * (text colour, heading weight) so the two files cannot fight over
+ * widths/padding as they did before (50% columns + 10% padding here
+ * vs. fixed rem/vw sizes in Player.vue).
+ */
+.now-playing {
+  color: var(--color-text-primary);
+
+  &__track {
+    font-weight: var(--font-weight-heading);
+  }
+
+  &__artists {
+    opacity: 0.8;
+  }
+}

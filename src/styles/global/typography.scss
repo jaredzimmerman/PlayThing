@@ -1,0 +1,37 @@
+/**
+ * Global: Typography.
+ * -----------------------------------------------------------------------------
+ * PlayThing's original ratios kept (h1 2em/900/-1.25px, h2 1.5em/400/-0.5px,
+ * p 1.2em/1.4). Portal refinement adds balanced wrapping + overflow-wrap
+ * so headings can never push past their container.
+ */
+h1 {
+  font-size: 2em;
+  font-weight: var(--font-weight-heading);
+  letter-spacing: -1.25px;
+  margin: 0 0 var(--spacing-m) 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.5em;
+  font-weight: var(--font-weight-body);
+  letter-spacing: -0.5px;
+  margin: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+p {
+  font-size: 1.2em;
+  line-height: 1.4;
+}
+
+/* Form controls + buttons always inherit the one family */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

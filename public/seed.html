@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PlayThing seed</title>
+<style>
+  body { background: #000; color: #fff; font: 28px/1.5 system-ui, sans-serif; padding: 40px; }
+  #status { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="status">Working…</div>
+<script>
+  // Moves credentials between the desktop browser (where Spotify auth
+  // happens) and the Portal WebView (which shares this origin). Two modes:
+  //   ?collect=1  read this origin's Spotify token + settings and POST
+  //               them to the token server on the mini (port 4174).
+  //   (default)   fetch the tokens from the token server and write them
+  //               into this origin's localStorage, then report.
+  // Nothing is ever typed or pasted by hand; tokens stay on the LAN.
+  const TOKEN_KEY = 'spotify-sdk:AuthorizationCodeWithPKCEStrategy:token'
+  const TOKEN_SERVER = location.hostname === '127.0.0.1'
+    ? 'http://127.0.0.1:4174'
+    : 'http://192.168.50.153:4174'
+  const status = document.getElementById('status')
+  const params = new URLSearchParams(location.search)
+
+  function show(lines) {
+    status.textContent = lines.join('\n')
+  }
+
+  async function collect() {
+    const out = []
+    const spotifyToken = localStorage.getItem(TOKEN_KEY)
+    out.push('spotify token in this browser: ' + (spotifyToken ? 'yes' : 'NO'))
+    let settings = {}
+    try { settings = JSON.parse(localStorage.getItem('settings') || '{}') } catch (e) {}
+    const body = { spotifyToken: spotifyToken || null, maToken: settings.maToken || null }
+    const res = await fetch(TOKEN_SERVER + '/tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+    out.push('token server: ' + res.status + ' ' + (await res.text()))
+    if (res.ok && spotifyToken) {
+      // A refresh token must have exactly one owner. Leaving this copy
+      // in Chrome meant a later tab or restore could rotate it and kill
+      // the Portal copy at its first renewal.
+      localStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem('spotify')
+      out.push('source spotify token: removed')
+    }
+    show(out)
+  }
+
+  async function apply() {
+    const out = []
+    let data
+    try {
+      const res = await fetch(TOKEN_SERVER + '/tokens.json')
+      data = await res.json()
+    } catch (e) {
+      show(['token server unreachable: ' + e.message])
+      return
+    }
+    if (data.spotifyToken) {
+      localStorage.setItem(TOKEN_KEY, data.spotifyToken)
+      // Also prime the pinia spotify store's persisted accessToken: the
+      // app's silent re-auth gates on it, and it is only set by
+      // authenticate(), so a seed that writes only the SDK key leaves the
+      // Spotify side dead on cold start (Dec 12).
+      try {
+        localStorage.setItem('spotify', JSON.stringify({ accessToken: JSON.parse(data.spotifyToken) }))
+      } catch (e) {}
+      out.push('spotify token: written')
+    } else {
+      out.push('spotify token: none on server yet')
+    }
+    let settings = {}
+    try { settings = JSON.parse(localStorage.getItem('settings') || '{}') } catch (e) {}
+    if (data.maToken) {
+      settings.maToken = data.maToken
+      out.push('music assistant token: written')
+    } else {
+      out.push('music assistant token: none on server yet')
+    }
+    settings.maBaseUrl = 'http://192.168.50.153:8095'
+    localStorage.setItem('settings', JSON.stringify(settings))
+    out.push('Done. Relaunch the player to use the live services.')
+    show(out)
+  }
+
+  if (params.get('collect') === '1') collect()
+  else apply()
+</script>
+</body>
+</html>
