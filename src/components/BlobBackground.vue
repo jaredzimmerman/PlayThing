@@ -5,6 +5,8 @@
     :class="{
       'blob-background--centered': isArtCentered,
       'blob-background--regular': isRegular,
+      'blob-background--text-only': effectiveTextOption === 'text-only',
+      'blob-background--controls-up': isArtCentered && !hideControls,
       'blob-background--morphing': morphing,
       'blob-background--layout-morphing': layoutMorphing
     }"
@@ -23,13 +25,13 @@
 </template>
 
 <script lang="ts" setup>
-// @ts-ignore
 import { spline } from '@georgedoescode/spline'
 import { createNoise2D } from 'simplex-noise'
 import { storeToRefs } from 'pinia'
 import { useSettingsStore } from '@/stores/settings'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useSpotifyStore } from '@/stores/spotify'
+import { useAppStore } from '@/stores/app'
 import { TRACK_TRANSITION_EVENT, easeInOutCubic } from '@/utils/trackTransition'
 
 const settingsStore = useSettingsStore()
@@ -37,6 +39,7 @@ const spotifyStore = useSpotifyStore()
 
 const { miscellaneousOption, effectiveTextOption } = storeToRefs(settingsStore)
 const { isPlaying } = storeToRefs(spotifyStore)
+const { hideControls } = storeToRefs(useAppStore())
 
 // The album art is centered in the no-text layout (art only). When it
 // is, the blobs shift toward center too, so they stay behind the art
@@ -65,7 +68,7 @@ let layoutMorphTimer: ReturnType<typeof setTimeout> | null = null
 
 let animate = false
 let lastTime = 0
-let animationId: any = null
+let animationId: number | null = null
 let morphAnimationId: number | null = null
 let lastMotionTime = 0
 let nextZSwapAt = 0
@@ -587,6 +590,20 @@ onUnmounted(() => {
   left: calc(var(--page-margin) + (var(--art-regular-size) / 2) - (var(--art-regular-size) * 0.59));
   top: calc(50% - (var(--art-regular-size) * 0.59));
   filter: blur(80px);
+}
+
+/* Controls up in art-only: the glow follows the cover up the stack,
+   so a bright lobe does not sit behind the controls. The mask stays
+   fixed to the screen. */
+.blob-background--controls-up .blob-primary,
+.blob-background--controls-up .blob-secondary {
+  top: calc(50% - (var(--blob-art-only-size) / 2) - var(--art-only-stack-shift));
+}
+
+/* Text-only has no cover to absorb the glow. Full strength it was a
+   bright ball behind the title at about 1.8:1 for white text. */
+.blob-background--text-only .blob {
+  filter: blur(90px) brightness(0.32);
 }
 
 svg {

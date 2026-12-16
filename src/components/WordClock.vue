@@ -13,7 +13,7 @@ import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 const time = ref('')
 const meridian = ref('')
 const containerRef = ref<HTMLElement | null>(null)
-let interval: any = null
+let interval: ReturnType<typeof setInterval> | null = null
 
 function getNow() {
   const now = new Date()
@@ -115,20 +115,14 @@ function timeToWords(hours: number, minutes: number) {
     59: 'fifty-nine'
   }
 
-  let period = hours >= 12 ? 'in the afternoon' : 'in the morning'
-  if (hours >= 18) {
-    period = 'in the evening'
-  } else if (hours >= 12) {
-    period = 'in the afternoon'
-  } else {
-    period = 'in the morning'
-  }
+  const period =
+    hours >= 18 ? 'in the evening' : hours >= 12 ? 'in the afternoon' : 'in the morning'
 
   hours = hours % 12
   hours = hours ? hours : 12 // the hour '0' should be '12'
 
-  let hourWord = numbersToWords[hours]
-  let minuteWord = minutes === 0 ? minutesToWords[0] : minutesToWords[minutes]
+  const hourWord = numbersToWords[hours]
+  const minuteWord = minutes === 0 ? minutesToWords[0] : minutesToWords[minutes]
 
   return [`${hourWord} ${minuteWord}`, period]
 }
@@ -164,7 +158,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  clearInterval(interval)
+  if (interval !== null) clearInterval(interval)
   window.removeEventListener('resize', scheduleFit)
 })
 

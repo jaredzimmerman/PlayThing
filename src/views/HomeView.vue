@@ -14,7 +14,8 @@
       class="settings-container fade-slide-up"
       :class="{
         'settings-container--player': showPlayer,
-        'settings-container--centered-art': showPlayer && effectiveTextOption === 'none'
+        'settings-container--corner': showPlayer && effectiveTextOption !== 'text-only',
+        'settings-container--text-only': showPlayer && effectiveTextOption === 'text-only'
       }"
       ref="settingButton"
       @click="openSettings"
@@ -167,16 +168,25 @@ onMounted(async () => {
     color: var(--player-text-color, var(--color-text-primary));
   }
 
-  /* Centered art has no room under the cover: progress at y=1154 to
-     1164 and controls at 1176 to 1272 on the Portal, so the centered
-     72px target at 1150 to 1222 sat on the bar and over Pause. It
-     takes the empty bottom-right corner instead, on the speaker pill's
-     baseline, label ending on the page margin. The bottom swipe that
-     reveals it is unchanged. */
-  &--centered-art {
+  /* Over a player, Settings belongs in the empty bottom-right
+     corner on the speaker pill's baseline. Screen center floated
+     32px above that row in text layouts and sat on Pause in
+     art-only. The bottom swipe that reveals it is unchanged. */
+  &--corner {
     left: auto;
     right: calc(var(--page-margin) - var(--space-3));
     bottom: calc(var(--page-margin) - var(--space-4));
+    --settings-x: 0%;
+  }
+
+  /* Text-only already has the pill at the right of its controls row
+     and a full-width progress bar below it, so Settings takes the
+     empty top-right corner instead of crossing either. */
+  &--text-only {
+    left: auto;
+    right: calc(var(--page-margin) - var(--space-3));
+    top: calc(var(--page-margin) - var(--space-4));
+    bottom: auto;
     --settings-x: 0%;
   }
 

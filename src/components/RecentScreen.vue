@@ -40,7 +40,6 @@
 
 <script lang="ts" setup>
 import TouchScreen from './TouchScreen.vue'
-// @ts-ignore
 import { Splide, SplideSlide } from '@splidejs/vue-splide'
 import '@splidejs/vue-splide/css'
 import { useSpotifyStore } from '@/stores/spotify'
@@ -205,6 +204,9 @@ function artistName(track: (typeof recentlyPlayedTracks.value)[number]) {
   //width: 520.43px;
   //height: 318.56px;
   margin-bottom: 150.44px;
+  /* Idle Recents reads as one dimmed overlay, like playing Recents,
+     not a bright logo competing with the row. */
+  opacity: 0.22;
 }
 
 .blurred-background {

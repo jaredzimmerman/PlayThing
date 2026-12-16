@@ -7,7 +7,6 @@
       <div class="img-container">
         <div>
           <img src="@/assets/text-logo.svg?url" class="logo" alt="PlayThing Logo" />
-          <div class="seperator"></div>
         </div>
       </div>
       <div class="setting-container">
@@ -192,7 +191,10 @@
         </section>
 
         <section>
-          <h3 @click="logout">Logout</h3>
+          <h3>Account</h3>
+          <ul>
+            <li @click="logout"><span>Logout</span></li>
+          </ul>
         </section>
 
         <section class="credit-section">
@@ -368,12 +370,6 @@ function openInfo() {
   width: 100%;
   max-width: 34rem;
   height: auto;
-}
-
-.seperator {
-  width: 1px;
-  height: 32vh;
-  background-color: rgba(255, 255, 255, 0.35);
 }
 
 .setting-container {

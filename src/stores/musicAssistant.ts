@@ -17,7 +17,7 @@
 import { ref, computed } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { MusicAssistantClient } from '@/services/musicAssistant'
-import type { MaMediaItem, MaPlayer, MaSearchResults } from '@/types/musicAssistant'
+import type { MaMediaItem, MaPlayer, MaPlayerQueue, MaSearchResults } from '@/types/musicAssistant'
 import { useSettingsStore } from './settings'
 import { useSpotifyStore } from './spotify'
 
@@ -102,7 +102,7 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
         // Now Playing must follow MA's queue as tracks advance (F24):
         // queue_updated carries the PlayerQueue with current_item.
         if (event.event === 'queue_updated' && event.data) {
-          applyQueueState(event.data as Record<string, any>)
+          applyQueueState(event.data as MaPlayerQueue)
         }
       })
       client.onDisconnect(() => {
@@ -286,11 +286,11 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
    * Playing MA takes the screen; idle MA releases it to Spotify.
    * Paused MA only updates an MA screen. Selected player only.
    */
-  function applyQueueState(queue: Record<string, any>, selectedQueue = false) {
+  function applyQueueState(queue: MaPlayerQueue, selectedQueue = false) {
     const queueId = queue.queue_id ?? queue.player_id
     if (!selectedQueue && queueId && selectedPlayerId.value && queueId !== selectedPlayerId.value) return
-    const current = queue.current_item as Record<string, any> | undefined
-    const media = current?.media_item as MaMediaItem | undefined
+    const current = queue.current_item
+    const media = current?.media_item
     if (!media) {
       spotifyStore.releaseExternalSource()
       return
@@ -326,7 +326,7 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     queuePollTimer = setInterval(async () => {
       if (!client || !selectedPlayerId.value) return
       try {
-        const queue = await client.command<Record<string, any>>(
+        const queue = await client.command<MaPlayerQueue | null>(
           'player_queues/get_active_queue',
           { player_id: selectedPlayerId.value }
         )

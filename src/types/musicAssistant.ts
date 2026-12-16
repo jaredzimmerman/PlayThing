@@ -66,6 +66,21 @@ export interface MaMediaItem {
   is_playable?: boolean
 }
 
+export interface MaQueueItem {
+  media_item?: MaMediaItem | null
+}
+
+export interface MaPlayerQueue {
+  queue_id?: string
+  player_id?: string
+  state?: MaPlaybackState
+  current_item?: MaQueueItem | null
+  /** Seconds into the current item. */
+  elapsed_time?: number | null
+  shuffle_enabled?: boolean
+  repeat_mode?: 'off' | 'one' | 'all' | string
+}
+
 export interface MaSearchResults {
   tracks?: MaMediaItem[]
   albums?: MaMediaItem[]

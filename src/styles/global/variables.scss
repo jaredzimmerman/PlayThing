@@ -94,10 +94,8 @@
   --album-art-size: min(max(768px, 38.4vmin), 80vh);
   /* Album-art-only geometry (Jared, 2026-12-15). The cover itself is
      centered on the screen, not the cover plus whatever chrome happens
-     to be showing. Its size therefore reserves the progress bar,
-     controls, gaps, and a bottom margin in the half of the screen
-     below center, and the same amount above. Controls can fade in
-     below it without moving or resizing it, and without overflowing. */
+     to be showing, until controls come up and the whole stack
+     centers together (see --art-only-stack-shift below). */
   /* Half the former clamp(0.875rem, 1.6vh, 1.5rem), and half the
      former --space-2 gap under the art (Jared, 2026-12-15). */
   --progress-height: clamp(0.4375rem, 0.8vh, 0.75rem);
@@ -109,14 +107,23 @@
      At 96px the targets are still large, and the cover gains about
      9% without moving off center or pushing chrome off screen. */
   --art-controls-height: 6rem;
-  --art-controls-gap: 0.75rem;
-  --art-only-below: calc(
+  /* 24px between progress and controls. 12px plus an 8px bottom
+     margin was the tight row Jared flagged on 2026-12-15. */
+  --art-controls-gap: 1.5rem;
+  --art-only-chrome: calc(
     var(--progress-gap) + var(--progress-height) + var(--art-controls-gap) +
-      var(--art-controls-height) + 0.5rem
+      var(--art-controls-height)
   );
+  /* Controls hidden: the cover owns the screen center. Controls up:
+     cover, progress, and controls center as one stack, so the cover
+     eases up by half the chrome instead of the row being squeezed
+     against the bottom edge. Size reserves at least 3rem at each end
+     of that stack on shorter screens; at the Portal viewport the
+     80vmin cap lands first, with about 59 CSS px top and bottom. */
+  --art-only-stack-shift: calc(var(--art-only-chrome) / 2);
   --art-only-size: min(
     80vmin,
-    calc(100vh - (2 * var(--art-only-below))),
+    calc(100vh - var(--art-only-chrome) - 6rem),
     calc(100vw - (2 * var(--page-margin)))
   );
   /* Art-only Spotlight box: 36% wider than the cover it sits behind,

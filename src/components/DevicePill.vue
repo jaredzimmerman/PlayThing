@@ -3,7 +3,8 @@
     type="button"
     class="device-pill"
     :class="{
-      'device-pill--hidden': !showPlayer || (hideControls && !showSettingButton),
+      'device-pill--hidden':
+        !showPlayer || showSpeakerPicker || showLibrary || (hideControls && !showSettingButton),
       'device-pill--centered-art': effectiveTextOption === 'none',
       'device-pill--text-only': effectiveTextOption === 'text-only'
     }"
@@ -32,7 +33,7 @@ const maStore = useMusicAssistantStore()
 // showPlayer is false on the idle screen, including a pause that has
 // aged into the Word Clock. A current track, playing or recently
 // paused, keeps the pill.
-const { hideControls, showSettingButton, showSpeakerPicker, showPlayer } =
+const { hideControls, showSettingButton, showSpeakerPicker, showLibrary, showPlayer } =
   storeToRefs(appStore)
 const { currentDeviceName, isPlaying, playbackSource } = storeToRefs(spotifyStore)
 const { selectedPlayerName } = storeToRefs(maStore)
@@ -97,11 +98,9 @@ function openPicker() {
 
   /* Centered art (album art only), settled 2026-12-15. Jared's rule
      aligns the dot with the art unless the art is centered, and under
-     the centered art there is nowhere for the chip to go: at the
-     Portal viewport the cover ends at 1145.8, the progress bar and
-     controls take 1153.8 to 1272, and 8px remain. Centering the chip
-     would mean shrinking the cover he just had made bigger, or
-     covering the controls. It keeps the bottom-left page-margin
+     the centered art there is nowhere for the chip to go: the stack
+     centers cover, progress, and controls, and centering the chip
+     would still cover the controls. It keeps the bottom-left page-margin
      anchor every other layout uses, dot on the margin, and its width
      is capped a --space-4 gap short of the centered controls row
      (34.4rem: four 5.6rem buttons, the 6rem play button, four

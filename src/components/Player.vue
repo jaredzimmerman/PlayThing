@@ -6,7 +6,7 @@
         <div class="track-text">
           <transition name="track-fade">
             <div class="track-text__layer" :key="trackKey">
-              <h1 class="now-playing__track text-clamp-2">
+              <h1 class="now-playing__track text-clamp-4" :class="titleLengthClass">
                 {{ displayedTrack?.name }}
               </h1>
               <h2 class="now-playing__artists text-clamp-2">
@@ -41,7 +41,10 @@
     <!-- No-text layout (NoTextPlayer) -->
     <template v-else-if="isNoText">
       <div>
-        <div class="now-playing__cover now-playing__cover--notext">
+        <div
+          class="now-playing__cover now-playing__cover--notext"
+          :class="{ 'now-playing__cover--controls-up': !hideControls }"
+        >
           <div class="art-container">
             <AlbumArt />
             <ProgressBar v-if="miscellaneousOption.includes('show-progress-bar')" />
@@ -49,10 +52,9 @@
           <div class="touch-screen">
             <TouchScreen />
           </div>
-          <!-- Positioned below the screen-centered art, controls or
-               not, so the art never recenters. Only opacity and
-               transform animate, and a class toggle reverses from
-               wherever it is. -->
+          <!-- Below the art. When this row is up, art, progress, and
+               controls center as one stack; only transforms and
+               opacity animate, reversing from wherever they are. -->
           <div class="art-controls" :class="{ 'art-controls--hidden': hideControls }">
             <PlayerControls />
           </div>
@@ -75,7 +77,7 @@
               @enter="onTextEnter"
             >
               <div class="track-text__layer" :key="trackKey">
-                <h1 class="now-playing__track text-clamp-2">
+                <h1 class="now-playing__track text-clamp-2" :class="titleLengthClass">
                   {{ displayedTrack?.name }}
                 </h1>
                 <h2 class="now-playing__artists text-clamp-2">
@@ -159,6 +161,12 @@ function onTextEnter(el: Element) {
   }, duration + 50)
 }
 const { hideControls, showSettingButton } = storeToRefs(appStore)
+// Long titles shrink before they clamp. XL used to cut a long title
+// mid-word at full size while the column still had room.
+const titleLengthClass = computed(() => {
+  const length = displayedTrack.value?.name.length ?? 0
+  return length > 72 ? 'now-playing__track--very-long' : length > 42 ? 'now-playing__track--long' : ''
+})
 
 const isTextOnly = computed(() => textOption.value === 'text-only')
 const isNoText = computed(() => textOption.value === 'none')
@@ -225,7 +233,8 @@ const isNoText = computed(() => textOption.value === 'none')
     line-height: 1.15;
     letter-spacing: -0.01em;
     text-align: left;
-    opacity: 0.65;
+    /* 0.65 left artist text at about 2.4:1 on Contrast covers. */
+    opacity: 0.88;
     margin: var(--space-2) 0 0;
     max-width: 100%;
     overflow-wrap: break-word;
@@ -276,10 +285,12 @@ const isNoText = computed(() => textOption.value === 'none')
   }
 }
 
-/* No-text (album art only) layout. The cover is positioned from the
-   screen center directly. Progress and controls are positioned below
-   it, outside its box, so no combination of chrome can recenter the
-   art as part of a taller stack (Jared, 2026-12-15). */
+/* No-text (album art only) layout. Hidden controls: cover on the
+   screen center. Controls up: the cover eases up by half the chrome
+   so cover, progress, and controls center as one composed stack.
+   Keeping the cover centered regardless left 134 CSS px above it and
+   8 below the controls at the Portal viewport, which Jared flagged
+   as tight on 2026-12-15. Size never changes. */
 .now-playing__cover.now-playing__cover--notext {
   position: fixed;
   inset: 0;
@@ -298,7 +309,13 @@ const isNoText = computed(() => textOption.value === 'none')
   width: var(--art-only-size);
   height: var(--art-only-size);
   transform: translate(-50%, -50%);
+  transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
   z-index: 1;
+}
+
+.now-playing__cover--controls-up .art-container {
+  transform: translate(-50%, calc(-50% - var(--art-only-stack-shift)));
 }
 
 .art-container .progress-container {
@@ -325,7 +342,7 @@ const isNoText = computed(() => textOption.value === 'none')
    them on and off was not smooth). v-show used to add and remove the
    row from layout, so the centered art snapped up or down while the
    controls faded. The row is now positioned below the screen-centered
-   cover, the art position and size never move, and the row eases with
+   cover, the art size never changes, and the stack eases with
    transform and opacity only, on the tier-morph curve. Rapid
    presence or touch toggles reverse the CSS transition from its
    current value instead of restarting. */
@@ -334,8 +351,8 @@ const isNoText = computed(() => textOption.value === 'none')
   left: 0;
   right: 0;
   top: calc(
-    50% + (var(--art-only-size) / 2) + var(--progress-gap) + var(--progress-height) +
-      var(--art-controls-gap)
+    50% - var(--art-only-stack-shift) + (var(--art-only-size) / 2) + var(--progress-gap) +
+      var(--progress-height) + var(--art-controls-gap)
   );
   height: var(--art-controls-height);
   z-index: 3;
@@ -382,12 +399,14 @@ const isNoText = computed(() => textOption.value === 'none')
 
 .art-controls--hidden {
   opacity: 0;
-  transform: translateY(18px);
+  /* Travel down with the recentering cover, plus the small fade drop. */
+  transform: translateY(calc(var(--art-only-stack-shift) + 18px));
   pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .art-controls {
+  .art-controls,
+  .art-container {
     transition-duration: 1ms;
   }
 }
@@ -488,6 +507,23 @@ const isNoText = computed(() => textOption.value === 'none')
   text-overflow: ellipsis;
   width: 100%;
   display: block;
+}
+
+.now-playing__track.now-playing__track--long {
+  font-size: calc(var(--track-text-size, var(--type-track)) * 0.7);
+  -webkit-line-clamp: 3;
+}
+
+.now-playing__track.now-playing__track--very-long {
+  font-size: calc(var(--track-text-size, var(--type-track)) * 0.56);
+  -webkit-line-clamp: 3;
+}
+
+.text-clamp-4 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
 }
 
 .text-clamp-2 {

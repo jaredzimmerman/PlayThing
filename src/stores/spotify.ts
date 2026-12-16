@@ -1,6 +1,11 @@
 import { ref, computed, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { SpotifyApi, LocalStorageCachingStrategy, type AccessToken } from '@spotify/web-api-ts-sdk'
+import {
+  SpotifyApi,
+  LocalStorageCachingStrategy,
+  type AccessToken,
+  type ICachable
+} from '@spotify/web-api-ts-sdk'
 import type { PlayHistory } from 'node_modules/@spotify/web-api-ts-sdk/dist/cjs'
 import { useSpotifyPlaybackState } from '@/composables/useSpotifyPlaybackState'
 
@@ -24,6 +29,18 @@ export interface ExternalTransport {
   repeat: (mode: 'track' | 'context' | 'off') => void
 }
 
+// The item on screen is not always a full Spotify Track. It can be an
+// Episode (show, no artists or album) or the partial item Music
+// Assistant pushes in Spotify shape (artists with a name only, an album
+// with a name and one image). These are the fields read below, all
+// optional, and the runtime guards at each read stay as they were.
+interface PlaybackItemFields {
+  artists?: Array<{ name: string }>
+  show?: { name?: string } | null
+  publisher?: string
+  album?: { name?: string; images?: Array<{ url?: string }> } | null
+}
+
 // Spotify PKCE refresh tokens rotate. The SDK cache has no
 // single-flight guard: concurrent API calls in the two-minute renewal
 // window can all POST the same refresh token, and it also drops the
@@ -33,7 +50,7 @@ class SingleFlightCache extends LocalStorageCachingStrategy {
   private pending = new Map<string, Promise<unknown>>()
   override async get<T>(cacheKey: string) {
     const existing = this.pending.get(cacheKey)
-    if (existing) return existing as Promise<any>
+    if (existing) return existing as Promise<T & ICachable | null>
     const request = super.get<T>(cacheKey).finally(() => this.pending.delete(cacheKey))
     this.pending.set(cacheKey, request)
     return request
@@ -156,7 +173,7 @@ export const useSpotifyStore = defineStore(
       { cachingStrategy: new SingleFlightCache() }
     )
 
-    let progressAnimationFrameId: any = null
+    let progressAnimationFrameId: number | null = null
 
     const progressPercentage = computed(
       () => (progressPosition.value * 100) / progressDuration.value
@@ -171,23 +188,23 @@ export const useSpotifyStore = defineStore(
 
     const artistName = computed(() => {
       if (playbackState.value?.item == null) return ''
-      const item = playbackState.value.item as any
+      const item = playbackState.value.item as PlaybackItemFields
       // Tracks have artists[]; episodes don't (100x-judge F12).
       if (Array.isArray(item.artists)) {
-        return item.artists.map((artist: any) => artist.name).join(', ')
+        return item.artists.map((artist) => artist.name).join(', ')
       }
       return item.show?.name ?? item.publisher ?? ''
     })
 
     const albumName = computed(() => {
-      const item = playbackState.value?.item as any
+      const item = playbackState.value?.item as PlaybackItemFields | null | undefined
       return item?.album?.name ?? ''
     })
 
     const albumArtURL = computed(() => {
       // The API can return a state with item == null (e.g. during transitions)
       // and some tracks have no album images — guard against both.
-      const item = playbackState.value?.item as any
+      const item = playbackState.value?.item as PlaybackItemFields | null | undefined
       // `!images?.length` covers undefined images too (F30: the old
       // `=== 0` check let undefined through to images[0] and threw).
       if (item == null || item.album == null || !item.album.images?.length) return ''
@@ -246,7 +263,10 @@ export const useSpotifyStore = defineStore(
       }
     }
 
-    function authenticate(code: any = null) {
+    // code is the route query value (a string, null, or a list when the
+    // parameter repeats). Only its presence is tested; the SDK reads the
+    // code itself from the redirect URL.
+    function authenticate(code: string | Array<string | null> | null = null) {
       if (code) {
         apiClient
           .authenticate()
@@ -453,13 +473,13 @@ export const useSpotifyStore = defineStore(
         // progress_ms jumped the bar backwards (F23).
         startProgress()
       } else {
-        cancelAnimationFrame(progressAnimationFrameId)
+        if (progressAnimationFrameId !== null) cancelAnimationFrame(progressAnimationFrameId)
         progressAnimationFrameId = null
       }
     })
 
     watch(trackID, () => {
-      cancelAnimationFrame(progressAnimationFrameId)
+      if (progressAnimationFrameId !== null) cancelAnimationFrame(progressAnimationFrameId)
       progressAnimationFrameId = null
       resetProgress()
       startProgress()

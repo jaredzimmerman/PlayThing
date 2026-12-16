@@ -1,7 +1,9 @@
 <template>
   <div class="library" v-if="showLibrary">
     <div class="library__header">
-      <button type="button" class="library__back" @click="goBack" aria-label="Back">←</button>
+      <button type="button" class="library__back" @click="goBack" aria-label="Back">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 8 14 24l16 16" /></svg>
+      </button>
       <h2>{{ browseTitle.toUpperCase() }}</h2>
       <button type="button" class="library__close" @click="showLibrary = false" aria-label="Close">
         <img src="@/assets/CloseIcon.svg?url" alt="Close" />
@@ -207,6 +209,16 @@ function openPicker() {
     img {
       width: 3rem;
       height: 3rem;
+    }
+
+    svg {
+      width: 3rem;
+      height: 3rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
   }
 

@@ -30,10 +30,10 @@ export const useAppStore = defineStore('app', () => {
 
   const hideControls = ref(false)
 
-  let settingButtonTimeout: any = null
-  let showPlayerTimeout: any = null
-  let hideControlsTimeout: any = null
-  let fadePlayerTimeout: any = null
+  let settingButtonTimeout: ReturnType<typeof setTimeout> | null = null
+  let showPlayerTimeout: ReturnType<typeof setTimeout> | null = null
+  let hideControlsTimeout: ReturnType<typeof setTimeout> | null = null
+  let fadePlayerTimeout: ReturnType<typeof setTimeout> | null = null
 
   updateTextStyle()
   fadeAndShowClockifNotPlaying()
@@ -218,10 +218,10 @@ export const useAppStore = defineStore('app', () => {
 
   function fadeAndShowClockifNotPlaying() {
     if (!isPlaying.value) {
-      clearTimeout(fadePlayerTimeout)
+      if (fadePlayerTimeout !== null) clearTimeout(fadePlayerTimeout)
       fadePlayerTimeout = setTimeout(() => {
         fadePlayer.value = true
-        clearTimeout(showPlayerTimeout)
+        if (showPlayerTimeout !== null) clearTimeout(showPlayerTimeout)
         showPlayerTimeout = setTimeout(() => {
           showPlayer.value = false
           fadePlayer.value = false

@@ -154,12 +154,6 @@ function secondaryRgb(cover: CoverColors): RGBColor | null {
   return mixColors(sigRgb, sig.oklch().l >= 0.5 ? [0, 0, 0] : [255, 255, 255], 0.38)
 }
 
-// OKLCH hue distance in degrees, 0-180.
-function hueDistance(a: number, b: number): number {
-  const d = Math.abs(a - b) % 360
-  return d > 180 ? 360 - d : d
-}
-
 // WCAG contrast ratio of a colour against white (1-21).
 function contrastVsWhite(rgb: RGBColor): number {
   return 1.05 / (relativeLuminance(rgb) + 0.05)
@@ -182,39 +176,6 @@ function contrastColor(cover: CoverColors): RGBColor | null {
   return rgb
 }
 
-// h 0-360, s 0-100, l 0-100.
-function hslToRgb(h: number, s: number, l: number): RGBColor {
-  s /= 100
-  l /= 100
-  const c = (1 - Math.abs(2 * l - 1)) * s
-  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
-  const m = l - c / 2
-  let r = 0
-  let g = 0
-  let b = 0
-  if (h < 60) {
-    r = c
-    g = x
-  } else if (h < 120) {
-    r = x
-    g = c
-  } else if (h < 180) {
-    g = c
-    b = x
-  } else if (h < 240) {
-    g = x
-    b = c
-  } else if (h < 300) {
-    r = x
-    b = c
-  } else {
-    r = c
-    b = x
-  }
-  const toByte = (v: number) => Math.round((v + m) * 255)
-  return [toByte(r), toByte(g), toByte(b)]
-}
-
 // ── Background application ───────────────────────────────────────────────────
 //
 // Each mode computes target colours instead of writing CSS variables
@@ -226,6 +187,72 @@ function hslToRgb(h: number, s: number, l: number): RGBColor {
 const WHITE: RGBColor = [255, 255, 255]
 const BLACK: RGBColor = [0, 0, 0]
 
+
+// Playback controls are cover coloured in every mode (Jared,
+// 2026-12-15). They used to be plain white outside Black OLED, next
+// to an album-derived progress bar. The tone always starts in the
+// cover: signature first, then the secondary and the rest of the
+// palette, except in Match, where the page already is the signature
+// and the secondary leads. It is moved only as far toward white or
+// black, in OKLab so the hue stays the cover's, as the background it
+// actually sits on requires. No complements are invented.
+function contrastRatio(a: RGBColor, b: RGBColor): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+function themedControlsColor(
+  cover: CoverColors,
+  backgrounds: RGBColor[],
+  minimum = 3.2,
+  preferSecondary = false
+): RGBColor {
+  const sig = signatureColor(cover)?.array() as RGBColor | undefined
+  const sec = secondaryRgb(cover) ?? undefined
+  const palette = cover.palette.map((color) => color.array() as RGBColor)
+  const ordered = preferSecondary ? [sec, ...palette, sig] : [sig, sec, ...palette]
+  const candidates: RGBColor[] = []
+  for (const candidate of ordered) {
+    if (candidate && !candidates.some((seen) => seen.every((v, i) => v === candidate[i]))) {
+      candidates.push(candidate)
+    }
+  }
+  if (!candidates.length) return WHITE
+
+  let best: { rgb: RGBColor; score: number } | null = null
+  candidates.forEach((candidate, index) => {
+    for (const pole of [WHITE, BLACK]) {
+      for (let amount = 0; amount <= 0.921; amount += 0.04) {
+        const rgb = mixColors(candidate, pole, amount)
+        if (backgrounds.every((bg) => contrastRatio(rgb, bg) >= minimum)) {
+          // Preference matters: a palette minor tone has to need
+          // clearly less washing out before it beats the signature
+          // or secondary. Near-neutral palette tones are penalised
+          // hard, or Five Star Contrast picked palette black over
+          // its own red and read as unthemed.
+          const chroma = (Math.max(...candidate) - Math.min(...candidate)) / 255
+          const score = amount + index * 0.08 + Math.max(0, 0.35 - chroma) * 2
+          if (!best || score < best.score) best = { rgb, score }
+          break
+        }
+      }
+    }
+  })
+  if (best) return (best as { rgb: RGBColor }).rgb
+  // A mid-tone page can make the floor unreachable without going all
+  // the way to a pole. Keep some cover colour and take the strongest
+  // readable version of the preferred tone.
+  const options = candidates.flatMap((candidate) => [
+    mixColors(candidate, WHITE, 0.92),
+    mixColors(candidate, BLACK, 0.92)
+  ])
+  return options.sort(
+    (a, b) =>
+      Math.min(...backgrounds.map((bg) => contrastRatio(b, bg))) -
+      Math.min(...backgrounds.map((bg) => contrastRatio(a, bg)))
+  )[0]
+}
+
 function matchColorTargets(
   cover: CoverColors,
   backgroundOption?: string
@@ -234,7 +261,6 @@ function matchColorTargets(
   const bg = isDark
     ? (darkColor(cover) ?? signatureColor(cover))
     : signatureColor(cover)
-  const sig = signatureColor(cover)
   const bgRgb = (bg ? bg.array() : BLACK) as RGBColor
   // Match puts the cover colour on the whole page with only a light
   // scrim at the bottom, so a light cover made the white title, artist,
@@ -244,41 +270,34 @@ function matchColorTargets(
   // white: their 40 to 60% black scrim is what the type actually sits
   // on, and the same yellow reads 4.1:1 through it.
   const ink = backgroundOption === 'match' && contrastVsWhite(bgRgb) < 3 ? BLACK : WHITE
-  const targets: Record<string, RGBColor> = {
+  // The scrim is part of the real background: Match runs from the
+  // bare cover colour to 20% black, Match Dark and Blur from 40 to
+  // 60%. Controls and progress share one cover tone that reads at
+  // both ends of that gradient. In Match the secondary leads,
+  // because the signature is the page itself.
+  const scrims =
+    backgroundOption === 'match'
+      ? [bgRgb, mixTowardBlack(bgRgb, 0.2)]
+      : [mixTowardBlack(bgRgb, 0.4), mixTowardBlack(bgRgb, 0.6)]
+  const controls = themedControlsColor(cover, scrims, 3.2, backgroundOption === 'match')
+  return {
     '--player-text-color': ink,
-    '--controls-color': ink,
-    '--primary-color': bgRgb
+    '--controls-color': controls,
+    '--primary-color': bgRgb,
+    '--progress-color': controls
   }
-  // Progress bar takes its colour from the album art (Jared,
-  // 2026-12-12), except in Match itself, where the page background
-  // already IS the album colour and a coloured bar would vanish, so
-  // the bar takes the ink colour there. Match Dark and Blur keep the
-  // album colour, lightened to the same legibility floor as the
-  // controls.
-  targets['--progress-color'] =
-    backgroundOption !== 'match' && sig ? adjustColorIfTooDark(sig.array()) : ink
-  return targets
 }
 
 function contrastColorTargets(cover: CoverColors): Record<string, RGBColor> {
   const sig = signatureColor(cover)
-  const targets: Record<string, RGBColor> = {
+  const bg = contrastColor(cover) ?? (sig ? mixTowardBlack(sig.array(), 0.65) : BLACK)
+  const controls = themedControlsColor(cover, [bg])
+  return {
     '--player-text-color': WHITE,
-    '--controls-color': WHITE,
-    // Progress bar: the album's own signature colour, which reads against
-    // the contrasting background (unlike the background colour itself,
-    // which would vanish into it).
-    '--progress-color': sig ? adjustColorIfTooDark(sig.array()) : WHITE
+    '--controls-color': controls,
+    '--progress-color': controls,
+    '--primary-color': bg
   }
-  const bg = contrastColor(cover)
-  if (bg) {
-    targets['--primary-color'] = bg
-  } else if (sig) {
-    // No genuinely different tone in the palette: darken the signature
-    // so Contrast is never just the primary on a different background.
-    targets['--primary-color'] = mixTowardBlack(sig.array(), 0.65)
-  }
-  return targets
 }
 
 function spotlightColorTargets(cover: CoverColors): Record<string, RGBColor> {
@@ -288,16 +307,15 @@ function spotlightColorTargets(cover: CoverColors): Record<string, RGBColor> {
   // distinct tones blending. A shade of the signature appears only
   // when the cover has no second tone to show.
   const sec = secondaryRgb(cover)
+  const controls = themedControlsColor(cover, [BLACK], 4.5)
   const targets: Record<string, RGBColor> = {
     '--player-text-color': WHITE,
-    '--controls-color': WHITE
+    '--controls-color': controls,
+    '--progress-color': controls
   }
   if (sig && sec) {
     targets['--start-color'] = sig.array()
     targets['--end-color'] = sec
-    // Progress bar: the signature album colour, lightened to the
-    // legibility floor so it reads on the black Spotlight page.
-    targets['--progress-color'] = adjustColorIfTooDark(sig.array())
     const hex = (rgb: RGBColor) =>
       `#${rgb.map((value) => value.toString(16).padStart(2, '0')).join('')}`
     console.log(`PlayThing blobs primary=${sig.hex()} secondary=${hex(sec)}`)
@@ -322,10 +340,15 @@ function colorTargetsFor(cover: CoverColors, option?: string): Record<string, RG
   if (option === 'contrast') return contrastColorTargets(cover)
   if (option === 'spotlight') return spotlightColorTargets(cover)
   if (option === 'black-oled') return blackOledColorTargets(cover)
-  return { '--player-text-color': WHITE }
+  const controls = themedControlsColor(cover, [BLACK], 4.5)
+  return { '--player-text-color': WHITE, '--controls-color': controls, '--progress-color': controls }
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────
+
+export interface ColourSettings {
+  backgroundOption?: string
+}
 
 export interface PreparedCover {
   imageUrl: string
@@ -383,7 +406,7 @@ export async function prepareAppColours(imageUrl: string): Promise<PreparedCover
  * unless a duration is given. The background mode is read now, not at
  * preparation time, so a mode switch mid-preparation still lands. */
 export function applyPreparedColours(
-  settings: any,
+  settings: ColourSettings,
   prepared: PreparedCover,
   duration: number = trackTransitionMs()
 ) {
@@ -407,7 +430,7 @@ export function applyPreparedColours(
 // store and do not come through here.
 let colourGeneration = 0
 
-export async function setAppColours(settings: any, imageUrl: string) {
+export async function setAppColours(settings: ColourSettings, imageUrl: string) {
   // No track loaded yet (e.g. right after startup or when playback stops):
   // there is nothing to derive colours from.
   if (!imageUrl) return

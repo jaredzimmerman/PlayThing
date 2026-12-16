@@ -15,7 +15,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 const hours = ref<string | null>(null)
 const minutes = ref<string | null>(null)
 const meridian = ref<string>('')
-let interval: any = null
+let interval: ReturnType<typeof setInterval> | null = null
 
 function getNow() {
   const now = new Date()
@@ -34,7 +34,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  clearInterval(interval)
+  if (interval !== null) clearInterval(interval)
 })
 </script>
 
