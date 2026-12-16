@@ -51,7 +51,7 @@ const backgroundImage = computed(
   overflow: hidden;
   /* No CSS colour transition: --primary-color is interpolated frame
      by frame in JS, and a 3s transition on top would lag it badly. */
-  background-color: var(--primary-color);
+  background-color: var(--primary-color, #171717);
   //transform: scale(120%) rotate(180deg);
 }
 
@@ -119,7 +119,14 @@ const backgroundImage = computed(
   z-index: 3;
   width: 100%;
   height: 100vh;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.6));
+  /* Adaptive, from the cover's brightest region (colors.ts). Dark
+     covers keep 40 to 60%; a white or split cover deepens only as
+     far as white type requires. */
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, var(--blur-scrim-top, 0.4)),
+    rgba(0, 0, 0, var(--blur-scrim-bottom, 0.6))
+  );
 }
 
 .scale-120-rotate-180 {

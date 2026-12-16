@@ -1,0 +1,60 @@
+/**
+ * Component: Clock
+ * -----------------------------------------------------------------------------
+ * The 12h and 24h faces on one scale. They used to be 14vw in a
+ * 4fr 1fr 2fr 2fr grid and 20vw loose, both at 0.15em tracking, so
+ * the 12h colon floated in a huge gap, single digit hours shifted the
+ * whole face, AM/PM was #666 at weight 100, and the same screen showed
+ * two different sized clocks (QA Dec 15, 2026). Tabular digits in
+ * fixed slots: nothing moves as the minutes change.
+ */
+.clock {
+  font-family: var(--font-body);
+  background-color: #000;
+  color: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+
+  &__face {
+    display: flex;
+    align-items: baseline;
+    font-size: min(19vw, 44vh);
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Two tabular digits, whether the hour has one or not. */
+  &__hours,
+  &__minutes {
+    width: 1.28em;
+    flex: none;
+  }
+
+  &__hours {
+    text-align: right;
+  }
+
+  &__colon {
+    width: 0.34em;
+    flex: none;
+    text-align: center;
+    color: var(--color-text-muted);
+  }
+
+  &__meridian {
+    width: 1.9em;
+    flex: none;
+    margin-left: 0.35em;
+    font-size: 0.3em;
+    font-weight: 400;
+    letter-spacing: 0.12em;
+    color: var(--color-text-muted);
+  }
+}

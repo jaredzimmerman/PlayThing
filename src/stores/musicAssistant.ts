@@ -37,6 +37,9 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
   const browsePath = ref('')
   const browseTitle = ref('Library')
   const searching = ref(false)
+  // Browse had no indicator at all and search had one nobody read, so
+  // loading looked like stale results (QA Dec 15, 2026).
+  const browsing = ref(false)
 
   let client: MusicAssistantClient | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -74,7 +77,10 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     return groupCount > 0 ? `${player.name} +${groupCount}` : player.name
   })
 
-  function imageUrl(item: MaMediaItem): string {
+  // Library tiles are fine at 512. Now playing asks for 1024: the
+  // art-only cover is 1024 CSS px on the Portal, so a 512 source was
+  // a 2x upscale on the largest thing on screen (qa2-player).
+  function imageUrl(item: MaMediaItem, size = 512): string {
     const image = item.image ?? item.metadata?.images?.[0]
     if (!image?.path) return ''
     if (image.path.startsWith('http') || image.path.startsWith('data:')) return image.path
@@ -82,8 +88,8 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     // Current MA resolves covers by proxy id (verified Dec 12 against this
     // install: 200 image/jpeg). The legacy ?path=&provider= form 400s here,
     // so it stays only as a fallback for older servers without proxy_id.
-    if (image.proxy_id) return `${base}/imageproxy/${image.proxy_id}?size=512&fmt=jpg`
-    return `${base}/imageproxy?path=${encodeURIComponent(image.path)}&provider=${encodeURIComponent(image.provider)}&size=512`
+    if (image.proxy_id) return `${base}/imageproxy/${image.proxy_id}?size=${size}&fmt=jpg`
+    return `${base}/imageproxy?path=${encodeURIComponent(image.path)}&provider=${encodeURIComponent(image.provider)}&size=${size}`
   }
 
   async function connect(): Promise<boolean> {
@@ -127,7 +133,7 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
       // (100x-judge F49).
       console.error('MA connect failed:', err)
       connectionError.value =
-        "Couldn't reach Music Assistant at that address — check the URL and that MA is running."
+        "Couldn't reach Music Assistant at that address. Check the URL and that MA is running."
       lastConnectErrorAt = Date.now()
       return false
     } finally {
@@ -266,7 +272,7 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
           uri: media,
           duration_ms: (item.duration ?? 180) * 1000,
           artists: (item.artists ?? []).map((a) => ({ name: a.name })),
-          album: { name: item.album?.name ?? '', images: [{ url: imageUrl(item) }] }
+          album: { name: item.album?.name ?? '', images: [{ url: imageUrl(item, 1024) }] }
         }
       },
       'ma'
@@ -314,7 +320,7 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
           uri: media.uri ?? '',
           duration_ms: Math.round((media.duration ?? 180) * 1000),
           artists: (media.artists ?? []).map((a) => ({ name: a.name })),
-          album: { name: media.album?.name ?? '', images: [{ url: imageUrl(media) }] }
+          album: { name: media.album?.name ?? '', images: [{ url: imageUrl(media, 1024) }] }
         }
       },
       'ma'
@@ -361,7 +367,11 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
   async function browseLibrary(tab: 'artists' | 'albums' | 'tracks') {
     browseTitle.value = tab === 'artists' ? 'Artists' : tab === 'albums' ? 'Albums' : 'Tracks'
     browsePath.value = tab
-    if (!client) return browseItems.value
+    if (!client) {
+      connectionError.value = 'Music Assistant is not connected.'
+      return browseItems.value
+    }
+    browsing.value = true
     try {
       const result = await client.command<MaMediaItem[]>(`music/${tab}/library_items`, {
         limit: 200,
@@ -375,6 +385,8 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
       // Surface, keep previous items (F29).
       console.error('MA browse failed:', err)
       connectionError.value = 'Could not load the library.'
+    } finally {
+      browsing.value = false
     }
     return browseItems.value
   }
@@ -386,7 +398,11 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     }
     browseTitle.value = item.name
     browsePath.value = item.uri ?? item.item_id
-    if (!client) return 'browsed' as const
+    if (!client) {
+      connectionError.value = 'Music Assistant is not connected.'
+      return 'browsed' as const
+    }
+    browsing.value = true
     try {
       if (item.media_type === 'album') {
         browseItems.value =
@@ -410,6 +426,8 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     } catch (err) {
       console.error('MA browse-into failed:', err)
       connectionError.value = 'Could not open that item.'
+    } finally {
+      browsing.value = false
     }
     return 'browsed' as const
   }
@@ -418,7 +436,10 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     searching.value = true
     try {
       browseTitle.value = 'Search'
-      if (!client) return browseItems.value
+      if (!client) {
+        connectionError.value = 'Music Assistant is not connected.'
+        return browseItems.value
+      }
       const result = await client.command<MaSearchResults>('music/search', {
         search_query: query,
         media_types: ['track', 'album', 'artist'],
@@ -455,6 +476,7 @@ export const useMusicAssistantStore = defineStore('musicAssistant', () => {
     browsePath,
     browseTitle,
     searching,
+    browsing,
     imageUrl,
     connect,
     disconnect,

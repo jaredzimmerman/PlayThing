@@ -5,8 +5,12 @@
       <div class="top-details">
         <div class="track-text">
           <transition name="track-fade">
-            <div class="track-text__layer" :key="trackKey">
-              <h1 class="now-playing__track text-clamp-4" :class="titleLengthClass">
+            <div
+              class="track-text__layer"
+              :key="trackKey"
+              v-track-fit="{ titleLines: 4, epoch: fitEpoch, layout: textOption }"
+            >
+              <h1 class="now-playing__track text-clamp-4">
                 {{ displayedTrack?.name }}
               </h1>
               <h2 class="now-playing__artists text-clamp-2">
@@ -17,23 +21,15 @@
         </div>
       </div>
 
-      <transition name="fade-up">
-        <div
-          class="bottom-controls"
-          v-show="!hideControls"
-          :style="showSettingButton ? 'translate: 0px -20px;' : ''"
-        >
-          <PlayerControls />
-        </div>
-      </transition>
+      <!-- Settings takes the top-right corner in this layout, so the
+           old legacy shift that lifted the controls and dimmed the
+           progress bar for it is gone. Hide and show ease in CSS:
+           v-show inside the transition cut straight to display none. -->
+      <div class="bottom-controls" :class="{ 'bottom-controls--hidden': hideControls }">
+        <PlayerControls />
+      </div>
 
-      <div
-        class="bottom-progress"
-        v-if="miscellaneousOption.includes('show-progress-bar')"
-        :style="
-          showSettingButton ? ' opacity: 0.5; translate: 0px -20px;' : 'opacity: 1; translate: 0px;'
-        "
-      >
+      <div class="bottom-progress" v-if="miscellaneousOption.includes('show-progress-bar')">
         <ProgressBar />
       </div>
     </template>
@@ -76,8 +72,12 @@
               @before-enter="onTextBeforeEnter"
               @enter="onTextEnter"
             >
-              <div class="track-text__layer" :key="trackKey">
-                <h1 class="now-playing__track text-clamp-2" :class="titleLengthClass">
+              <div
+                class="track-text__layer"
+                :key="trackKey"
+                v-track-fit="{ titleLines: 3, epoch: fitEpoch, layout: textOption }"
+              >
+                <h1 class="now-playing__track text-clamp-3">
                   {{ displayedTrack?.name }}
                 </h1>
                 <h2 class="now-playing__artists text-clamp-2">
@@ -86,7 +86,10 @@
               </div>
             </transition>
           </div>
-          <div class="now-playing__controls" v-show="!hideControls">
+          <div
+            class="now-playing__controls"
+            :class="{ 'now-playing__controls--hidden': hideControls }"
+          >
             <PlayerControls />
           </div>
         </div>
@@ -112,7 +115,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import AlbumArt from './AlbumArt.vue'
 import TouchScreen from './TouchScreen.vue'
-import { computed, defineOptions, ref } from 'vue'
+import { computed, defineOptions, onMounted, onUnmounted, ref, type Directive } from 'vue'
 
 defineOptions({
   name: 'NowPlayingPlayer'
@@ -160,13 +163,92 @@ function onTextEnter(el: Element) {
     stack.style.height = ''
   }, duration + 50)
 }
-const { hideControls, showSettingButton } = storeToRefs(appStore)
-// Long titles shrink before they clamp. XL used to cut a long title
-// mid-word at full size while the column still had room.
-const titleLengthClass = computed(() => {
-  const length = displayedTrack.value?.name.length ?? 0
-  return length > 72 ? 'now-playing__track--very-long' : length > 42 ? 'now-playing__track--long' : ''
+const { hideControls } = storeToRefs(appStore)
+
+// Measured type fitting, in the real layout, before paint. Character
+// counts cannot do this job: a 42 character title clipped at full
+// size while a 43 character one shrank to 70%, caps and CJK clipped
+// mid-word, the artist never shrank at all, and text-only inherited
+// the regular column's shrink so a long title rendered smaller than
+// its own artist (qa2-player). Each text layer is binary searched
+// against its own column: the title takes the largest size up to the
+// layout's base that fits its line budget, then the artist fits two
+// lines under a cap that keeps it subordinate to the fitted title.
+// Text-only measures its own full width and four lines, so it stays
+// pure type. The clamp ellipsis remains only for text that cannot
+// fit even at the floor.
+interface TrackFit {
+  titleLines: number
+  epoch: number
+  layout: string
+}
+
+const fitEpoch = ref(0)
+
+function textFits(el: HTMLElement, lines: number): boolean {
+  const style = getComputedStyle(el)
+  const line = parseFloat(style.lineHeight)
+  const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+  return el.scrollHeight <= line * lines + padding + 2 && el.scrollWidth <= el.clientWidth + 2
+}
+
+function fitText(el: HTMLElement, base: number, lines: number, floor: number): number {
+  el.style.fontSize = `${base}px`
+  if (textFits(el, lines)) return base
+  let lo = Math.min(floor, base)
+  let hi = base
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2
+    el.style.fontSize = `${mid}px`
+    if (textFits(el, lines)) lo = mid
+    else hi = mid
+  }
+  el.style.fontSize = `${lo}px`
+  return lo
+}
+
+function fitLayer(el: HTMLElement, titleLines: number) {
+  const title = el.querySelector<HTMLElement>('.now-playing__track')
+  const artist = el.querySelector<HTMLElement>('.now-playing__artists')
+  if (!title) return
+  title.style.fontSize = ''
+  if (artist) artist.style.fontSize = ''
+  const titleSize = fitText(
+    title,
+    parseFloat(getComputedStyle(title).fontSize),
+    titleLines,
+    30
+  )
+  if (artist?.textContent?.trim()) {
+    const base = Math.min(parseFloat(getComputedStyle(artist).fontSize), titleSize * 0.72)
+    fitText(artist, base, 2, 24)
+  }
+}
+
+const vTrackFit: Directive<HTMLElement, TrackFit> = {
+  mounted: (el, binding) => fitLayer(el, binding.value.titleLines),
+  updated: (el, binding) => {
+    const before = binding.oldValue
+    if (
+      before &&
+      before.epoch === binding.value.epoch &&
+      before.layout === binding.value.layout &&
+      before.titleLines === binding.value.titleLines
+    )
+      return
+    fitLayer(el, binding.value.titleLines)
+  }
+}
+
+function refit() {
+  fitEpoch.value++
+}
+onMounted(() => {
+  window.addEventListener('resize', refit)
+  // Inter is bundled, but the first track can still beat the font.
+  void document.fonts?.ready.then(refit)
 })
+onUnmounted(() => window.removeEventListener('resize', refit))
 
 const isTextOnly = computed(() => textOption.value === 'text-only')
 const isNoText = computed(() => textOption.value === 'none')
@@ -241,9 +323,32 @@ const isNoText = computed(() => textOption.value === 'none')
     text-wrap: balance;
   }
 
+  /* Hide and show ease the row's own height, so the text recenters
+     over the same 550ms as a tier morph. v-show cut the row out of
+     layout in one frame and the title jumped 92px (qa2-player). */
   &__controls {
     margin-top: var(--space-8);
-    transition: opacity 0.5s ease;
+    height: 7.5rem;
+    opacity: 1;
+    transition:
+      height 550ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-top 550ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 420ms ease,
+      visibility 0s;
+
+    &--hidden {
+      height: 0;
+      margin-top: 0;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+      visibility: hidden;
+      transition:
+        height 550ms cubic-bezier(0.22, 1, 0.36, 1),
+        margin-top 550ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 300ms ease,
+        visibility 0s 550ms;
+    }
   }
 
   &--active {
@@ -428,6 +533,9 @@ const isNoText = computed(() => textOption.value === 'none')
   top: var(--page-margin);
   left: var(--page-margin);
   right: var(--page-margin);
+  /* The disconnect banner reserves its strip by moving this down
+     (HomeView), and the type eases there instead of jumping. */
+  transition: top 500ms cubic-bezier(0.22, 1, 0.36, 1);
 
   .now-playing__track {
     font-size: clamp(4rem, 7vw, 9rem);
@@ -442,7 +550,23 @@ const isNoText = computed(() => textOption.value === 'none')
   position: absolute;
   left: var(--page-margin);
   bottom: calc(var(--page-margin) + var(--space-4));
-  transition: translate 0.5s ease;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s;
+}
+
+.bottom-controls--hidden {
+  opacity: 0;
+  transform: translateY(20px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s 450ms;
 }
 
 .bottom-progress {
@@ -450,9 +574,6 @@ const isNoText = computed(() => textOption.value === 'none')
   left: var(--page-margin);
   right: var(--page-margin);
   bottom: var(--page-margin);
-  transition:
-    opacity 0.5s ease,
-    translate 0.5s ease;
 }
 
 /* Song-to-song text crossfade, 850ms to match TRACK_TRANSITION_MS.
@@ -469,11 +590,20 @@ const isNoText = computed(() => textOption.value === 'none')
   min-width: 0;
 }
 
-.track-fade-enter-active,
+/* The old text leaves first and faster. Both layers at half
+   strength for most of 850ms read as two titles printed over each
+   other; the new text now arrives as the old one clears, and the
+   whole gesture still lands on the transition clock. */
+.track-fade-enter-active {
+  transition:
+    opacity 670ms cubic-bezier(0.22, 1, 0.36, 1) 180ms,
+    transform 670ms cubic-bezier(0.22, 1, 0.36, 1) 180ms;
+}
+
 .track-fade-leave-active {
   transition:
-    opacity 850ms cubic-bezier(0.65, 0, 0.35, 1),
-    transform 850ms cubic-bezier(0.65, 0, 0.35, 1);
+    opacity 400ms cubic-bezier(0.65, 0, 0.35, 1),
+    transform 400ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 .track-fade-enter-from {
@@ -490,6 +620,7 @@ const isNoText = computed(() => textOption.value === 'none')
   .track-fade-enter-active,
   .track-fade-leave-active {
     transition-duration: 1ms;
+    transition-delay: 0ms;
   }
 }
 
@@ -509,20 +640,17 @@ const isNoText = computed(() => textOption.value === 'none')
   display: block;
 }
 
-.now-playing__track.now-playing__track--long {
-  font-size: calc(var(--track-text-size, var(--type-track)) * 0.7);
-  -webkit-line-clamp: 3;
-}
-
-.now-playing__track.now-playing__track--very-long {
-  font-size: calc(var(--track-text-size, var(--type-track)) * 0.56);
-  -webkit-line-clamp: 3;
-}
-
 .text-clamp-4 {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.text-clamp-3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
 }
 

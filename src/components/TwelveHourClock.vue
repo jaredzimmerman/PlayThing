@@ -1,10 +1,10 @@
 <template>
-  <div id="app">
-    <div class="container">
-      <span class="time-text grid-item">{{ hours }}</span>
-      <span class="colon grid-item" v-show="hours != ''">:</span>
-      <span class="time-text grid-item">{{ minutes }}</span>
-      <span class="meridian grid-item">{{ meridian }}</span>
+  <div class="clock">
+    <div class="clock__face">
+      <span class="clock__hours">{{ hours }}</span>
+      <span class="clock__colon" v-show="hours">:</span>
+      <span class="clock__minutes">{{ minutes }}</span>
+      <span class="clock__meridian">{{ meridian }}</span>
     </div>
   </div>
 </template>
@@ -38,57 +38,4 @@ onUnmounted(() => {
 })
 </script>
 
-<style lang="scss" scoped>
-#app {
-  font-family: var(--font-body);
-  background-color: #000;
-  color: #fff;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  width: 100%;
-  overflow: hidden;
-}
-
-.time-text {
-  font-size: 14vw;
-  font-weight: 100;
-  line-height: 338.86px;
-  letter-spacing: 0.15em;
-  text-align: start;
-}
-
-.time-text:first-child {
-  text-align: end;
-}
-
-.colon {
-  font-size: 14vw;
-  font-weight: 100;
-  line-height: 338.86px;
-  letter-spacing: 0.15em;
-  text-align: center;
-  color: #666666;
-}
-
-.meridian {
-  font-size: 7vw;
-  font-weight: 100;
-  line-height: 169.43px;
-  letter-spacing: 0.15em;
-  text-align: left;
-  color: #666666;
-}
-
-.container {
-  display: grid;
-  grid-template-columns: 4fr 1fr 2fr 2fr;
-  align-items: baseline;
-}
-
-.grid-item {
-  overflow: hidden;
-  word-wrap: break-word;
-}
-</style>
+<style src="@/styles/components/clock.scss" lang="scss" scoped></style>

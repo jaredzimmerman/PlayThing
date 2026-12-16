@@ -15,17 +15,7 @@ import {
 // not population, and the roles are distinct bands.
 
 
-// ── Legibility floor ─────────────────────────────────────────────────────────
-
-/**
- * v4 legibility floor for the album-derived controls color.
- *
- * Mix the color toward white in 8% steps (hue character kept) until its
- * WCAG contrast against black reaches 4.5:1, the AA floor for normal
- * text, chosen because these controls are read at distance. Colors
- * already at/above the floor pass through unchanged.
- */
-const CONTROLS_MIN_CONTRAST_VS_BLACK = 4.5
+// Legibility is solved per mode at rendered opacity, below.
 
 function relativeLuminance([r, g, b]: RGBColor): number {
   const channel = (v: number) => {
@@ -35,33 +25,46 @@ function relativeLuminance([r, g, b]: RGBColor): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
 }
 
-function contrastVsBlack(rgb: RGBColor): number {
-  return (relativeLuminance(rgb) + 0.05) / 0.05
-}
 
-function mixTowardWhite([r, g, b]: RGBColor, amount: number): RGBColor {
-  const mix = (v: number) => Math.round(v + (255 - v) * amount)
-  return [mix(r), mix(g), mix(b)]
-}
 
 function mixTowardBlack([r, g, b]: RGBColor, amount: number): RGBColor {
   const mix = (v: number) => Math.round(v * (1 - amount))
   return [mix(r), mix(g), mix(b)]
 }
 
-function adjustColorIfTooDark(rgb: RGBColor): RGBColor {
-  let adjusted = rgb
-  for (let step = 0; step < 12 && contrastVsBlack(adjusted) < CONTROLS_MIN_CONTRAST_VS_BLACK; step++) {
-    adjusted = mixTowardWhite(adjusted, 0.08)
-  }
-  return adjusted
-}
 
 // ── Extraction ───────────────────────────────────────────────────────────────
 
 interface CoverColors {
   swatches: ReturnType<typeof getSwatchesSync>
   palette: Color[]
+  // The brightest region of the cover after a heavy downscale, which
+  // is what the 100px Blur backdrop can actually put behind the type.
+  // The palette cannot answer this: a split cover's bright half and a
+  // near-white cover both left white text under 3:1 through the old
+  // fixed scrim (qa2-player, 2026-12-15).
+  brightTone: RGBColor
+}
+
+function sampleBrightTone(img: HTMLImageElement): RGBColor {
+  try {
+    const cells = 16
+    const canvas = document.createElement('canvas')
+    canvas.width = cells
+    canvas.height = cells
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return [0, 0, 0]
+    ctx.drawImage(img, 0, 0, cells, cells)
+    const data = ctx.getImageData(0, 0, cells, cells).data
+    let best: RGBColor = [0, 0, 0]
+    for (let i = 0; i < data.length; i += 4) {
+      const cell: RGBColor = [data[i], data[i + 1], data[i + 2]]
+      if (relativeLuminance(cell) > relativeLuminance(best)) best = cell
+    }
+    return best
+  } catch {
+    return [0, 0, 0]
+  }
 }
 
 function extractCoverColors(img: HTMLImageElement): CoverColors | null {
@@ -69,7 +72,7 @@ function extractCoverColors(img: HTMLImageElement): CoverColors | null {
     const options = { colorCount: 10, colorSpace: 'oklch' as const }
     const swatches = getSwatchesSync(img, options)
     const palette = getPaletteSync(img, options) ?? []
-    return { swatches, palette }
+    return { swatches, palette, brightTone: sampleBrightTone(img) }
   } catch {
     return null
   }
@@ -88,6 +91,19 @@ function darkColor(cover: CoverColors): Color | null {
     cover.swatches.DarkMuted?.color ??
     signatureColor(cover)
   )
+}
+
+// The Match page colour. Vibrant is classified by saturation, not
+// area, so a near-white minimal cover with one thin red circle made
+// the whole page that red, a tone under 1% of the art (qa2-player).
+// A signature that small only loses the page when one tone plainly
+// is the cover; on a busy photo with no dominant tone the signature
+// still leads. Spotlight and the controls keep the accent either way.
+function pageColor(cover: CoverColors): Color | null {
+  const sig = signatureColor(cover)
+  const dominant = [...cover.palette].sort((a, b) => b.proportion - a.proportion)[0]
+  if (sig && dominant && sig.proportion < 0.02 && dominant.proportion > 0.35) return dominant
+  return sig
 }
 
 // Perceptual distance between two palette tones, in OKLab units
@@ -163,14 +179,16 @@ function contrastVsWhite(rgb: RGBColor): number {
 // darkened just enough for white text to read, but kept light
 // enough to still read as warm tan, not grey or black. The previous
 // 4.5:1 target darkened the pale beige all the way to a near-black
-// (21,19,7) that reads as grey. A 3.5:1 floor is enough for the
-// large title and controls here, and it keeps the warm tan visible.
-// Returns the darkened RGB, or null when there is no secondary.
+// (21,19,7) that reads as grey. 3.8:1 at full strength is what the
+// rendered type needs: the artist sits at 0.88 opacity and the off
+// controls at 0.8, and at the old 3.5 floor neither could reach 3:1
+// even in pure white (qa2-player). Returns the darkened RGB, or null
+// when there is no secondary.
 function contrastColor(cover: CoverColors): RGBColor | null {
   const sec = secondaryRgb(cover)
   if (!sec) return null
   let rgb = sec
-  for (let step = 0; step < 12 && contrastVsWhite(rgb) < 3.5; step++) {
+  for (let step = 0; step < 20 && contrastVsWhite(rgb) < 3.8; step++) {
     rgb = mixTowardBlack(rgb, 0.08)
   }
   return rgb
@@ -187,25 +205,44 @@ function contrastColor(cover: CoverColors): RGBColor | null {
 const WHITE: RGBColor = [255, 255, 255]
 const BLACK: RGBColor = [0, 0, 0]
 
+// What the controls actually render at. The off shuffle and repeat
+// glyphs are the faintest playback ink on screen, so the solver
+// works at their opacity, not at full strength: solving at 1.0 and
+// rendering at 0.65 put the off glyphs near 2:1 on mid-tone pages
+// (qa2-player). PlayerControls.vue carries the same number.
+const CONTROLS_OFF_OPACITY = 0.8
+
+function contrastRatio(a: RGBColor, b: RGBColor): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+// A translucent glyph over its page, as the eye and the contrast
+// ratio actually meet it.
+function renderedContrast(rgb: RGBColor, bg: RGBColor, opacity: number): number {
+  const shown = rgb.map((v, i) => Math.round(v * opacity + bg[i] * (1 - opacity))) as RGBColor
+  return contrastRatio(shown, bg)
+}
 
 // Playback controls are cover coloured in every mode (Jared,
 // 2026-12-15). They used to be plain white outside Black OLED, next
 // to an album-derived progress bar. The tone always starts in the
 // cover: signature first, then the secondary and the rest of the
 // palette, except in Match, where the page already is the signature
-// and the secondary leads. It is moved only as far toward white or
-// black, in OKLab so the hue stays the cover's, as the background it
-// actually sits on requires. No complements are invented.
-function contrastRatio(a: RGBColor, b: RGBColor): number {
-  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
+// and the secondary leads. It is moved only as far toward the page
+// ink, in OKLab so the hue stays the cover's, as the background it
+// actually sits on requires at its rendered opacity. The ink pole is
+// the whole point: solving toward both poles and taking the cheaper
+// wash put near-black controls under white type on green, salmon,
+// and teal pages, two ink systems on one screen. No complements are
+// invented, and the other pole appears only when the ink itself
+// cannot reach the floor on that page.
 function themedControlsColor(
   cover: CoverColors,
   backgrounds: RGBColor[],
-  minimum = 3.2,
-  preferSecondary = false
+  minimum = 2.9,
+  preferSecondary = false,
+  ink: RGBColor = WHITE
 ): RGBColor {
   const sig = signatureColor(cover)?.array() as RGBColor | undefined
   const sec = secondaryRgb(cover) ?? undefined
@@ -217,14 +254,26 @@ function themedControlsColor(
       candidates.push(candidate)
     }
   }
-  if (!candidates.length) return WHITE
+  if (!candidates.length) return ink
 
-  let best: { rgb: RGBColor; score: number } | null = null
-  candidates.forEach((candidate, index) => {
-    for (const pole of [WHITE, BLACK]) {
-      for (let amount = 0; amount <= 0.921; amount += 0.04) {
-        const rgb = mixColors(candidate, pole, amount)
-        if (backgrounds.every((bg) => contrastRatio(rgb, bg) >= minimum)) {
+  const solve = (pole: RGBColor) => {
+    let best: { rgb: RGBColor; score: number } | null = null
+    candidates.forEach((candidate, index) => {
+      for (let amount = 0; amount <= 1.001; amount += 0.04) {
+        const rgb = mixColors(candidate, pole, Math.min(1, amount))
+        // The tone must also sit on the ink side of every ground.
+        // A dark navy candidate already cleared the ratio on a teal
+        // Contrast page at amount zero, so solving "toward white"
+        // still returned near-black controls under white type.
+        const inkSide = backgrounds.every((bg) =>
+          pole === WHITE
+            ? relativeLuminance(rgb) > relativeLuminance(bg)
+            : relativeLuminance(rgb) < relativeLuminance(bg)
+        )
+        if (
+          inkSide &&
+          backgrounds.every((bg) => renderedContrast(rgb, bg, CONTROLS_OFF_OPACITY) >= minimum)
+        ) {
           // Preference matters: a palette minor tone has to need
           // clearly less washing out before it beats the signature
           // or secondary. Near-neutral palette tones are penalised
@@ -236,112 +285,178 @@ function themedControlsColor(
           break
         }
       }
-    }
-  })
-  if (best) return (best as { rgb: RGBColor }).rgb
-  // A mid-tone page can make the floor unreachable without going all
-  // the way to a pole. Keep some cover colour and take the strongest
-  // readable version of the preferred tone.
-  const options = candidates.flatMap((candidate) => [
-    mixColors(candidate, WHITE, 0.92),
-    mixColors(candidate, BLACK, 0.92)
-  ])
-  return options.sort(
-    (a, b) =>
-      Math.min(...backgrounds.map((bg) => contrastRatio(b, bg))) -
-      Math.min(...backgrounds.map((bg) => contrastRatio(a, bg)))
-  )[0]
+    })
+    return (best as { rgb: RGBColor } | null)?.rgb ?? null
+  }
+  const themed = solve(ink) ?? solve(ink === WHITE ? BLACK : WHITE)
+  if (themed) return themed
+  // No tone reaches the floor at rendered opacity on this page. Take
+  // the strongest ink-direction version of the preferred tone rather
+  // than flipping the ink system for a fraction of a ratio point.
+  return mixColors(candidates[0], ink, 0.96)
 }
 
-function matchColorTargets(
-  cover: CoverColors,
-  backgroundOption?: string
-): Record<string, RGBColor> {
+interface ColourTargets {
+  colors: Record<string, RGBColor>
+  numbers?: Record<string, number>
+}
+
+function matchColorTargets(cover: CoverColors, backgroundOption?: string): ColourTargets {
   const isDark = backgroundOption === 'match-dark'
-  const bg = isDark
-    ? (darkColor(cover) ?? signatureColor(cover))
-    : signatureColor(cover)
-  const bgRgb = (bg ? bg.array() : BLACK) as RGBColor
+  const bg = isDark ? (darkColor(cover) ?? pageColor(cover)) : pageColor(cover)
+  let bgRgb = (bg ? bg.array() : BLACK) as RGBColor
+  if (isDark) {
+    // Match Dark has to be dark. A white cover has no dark swatch, so
+    // the page was white under a 40% scrim and the white title read
+    // at 2.9:1. Darken the tone itself until the scrimmed page holds
+    // white type; covers with a real dark tone pass through untouched.
+    for (
+      let step = 0;
+      step < 24 && contrastVsWhite(mixTowardBlack(bgRgb, 0.4)) < 4.2;
+      step++
+    ) {
+      bgRgb = mixTowardBlack(bgRgb, 0.08)
+    }
+  }
   // Match puts the cover colour on the whole page with only a light
-  // scrim at the bottom, so a light cover made the white title, artist,
-  // and controls nearly vanish (a yellow cover measures 1.5:1). Ink
-  // flips to black only when white falls under 3:1, so mid-tone covers
-  // keep the white type they have always had. Match Dark and Blur keep
-  // white: their 40 to 60% black scrim is what the type actually sits
-  // on, and the same yellow reads 4.1:1 through it.
-  const ink = backgroundOption === 'match' && contrastVsWhite(bgRgb) < 3 ? BLACK : WHITE
+  // scrim at the bottom, so a light cover made the white title,
+  // artist, and controls nearly vanish (a yellow cover measures
+  // 1.5:1). Ink flips to black when white falls under 3.8:1, the
+  // point where the artist at 0.88 and the off controls at 0.8 can
+  // no longer reach 3:1 in the white direction at all. Saturated and
+  // mid-dark covers keep the white type they have always had; pastel
+  // pages take black, which is the ink that actually reads there.
+  const ink = !isDark && contrastVsWhite(bgRgb) < 3.8 ? BLACK : WHITE
   // The scrim is part of the real background: Match runs from the
-  // bare cover colour to 20% black, Match Dark and Blur from 40 to
-  // 60%. Controls and progress share one cover tone that reads at
-  // both ends of that gradient. In Match the secondary leads,
-  // because the signature is the page itself.
-  const scrims =
-    backgroundOption === 'match'
-      ? [bgRgb, mixTowardBlack(bgRgb, 0.2)]
-      : [mixTowardBlack(bgRgb, 0.4), mixTowardBlack(bgRgb, 0.6)]
-  const controls = themedControlsColor(cover, scrims, 3.2, backgroundOption === 'match')
+  // bare cover colour to 20% black, Match Dark from 40 to 60%.
+  // Controls and progress share one cover tone that reads at both
+  // ends of that gradient. In Match the secondary leads, because
+  // the signature is the page itself.
+  const scrims = isDark
+    ? [mixTowardBlack(bgRgb, 0.4), mixTowardBlack(bgRgb, 0.6)]
+    : [bgRgb, mixTowardBlack(bgRgb, 0.2)]
+  const controls = themedControlsColor(cover, scrims, 2.9, !isDark, ink)
   return {
-    '--player-text-color': ink,
-    '--controls-color': controls,
-    '--primary-color': bgRgb,
-    '--progress-color': controls
+    colors: {
+      '--player-text-color': ink,
+      '--controls-color': controls,
+      '--primary-color': bgRgb,
+      '--progress-color': controls
+    }
   }
 }
 
-function contrastColorTargets(cover: CoverColors): Record<string, RGBColor> {
+// Blur is the cover itself behind a scrim, so the scrim has to answer
+// to the cover's brightest region, not its signature. The fixed 40
+// to 60% scrim left white type at 2.9:1 on a white cover and about
+// 3.2:1 where a split cover's bright half landed behind the text
+// column. The top alpha rises only as far as that bright tone
+// requires for 4.2:1 white, dark covers keep the settled 40%, and
+// the bottom stays 20 points deeper. Controls are solved against
+// the scrimmed bright tone, the worst ground they can sit on.
+function blurColorTargets(cover: CoverColors): ColourTargets {
+  const bg = pageColor(cover)
+  const bgRgb = (bg ? bg.array() : BLACK) as RGBColor
+  let top = 0.4
+  while (top < 0.82 && contrastVsWhite(mixTowardBlack(cover.brightTone, top)) < 4.2) {
+    top += 0.02
+  }
+  const bottom = Math.min(0.88, top + 0.2)
+  const grounds = [mixTowardBlack(cover.brightTone, top), mixTowardBlack(bgRgb, bottom)]
+  const controls = themedControlsColor(cover, grounds, 2.9, false, WHITE)
+  return {
+    colors: {
+      '--player-text-color': WHITE,
+      '--controls-color': controls,
+      '--primary-color': bgRgb,
+      '--progress-color': controls
+    },
+    numbers: { '--blur-scrim-top': top, '--blur-scrim-bottom': bottom }
+  }
+}
+
+function contrastColorTargets(cover: CoverColors): ColourTargets {
   const sig = signatureColor(cover)
   const bg = contrastColor(cover) ?? (sig ? mixTowardBlack(sig.array(), 0.65) : BLACK)
-  const controls = themedControlsColor(cover, [bg])
+  const controls = themedControlsColor(cover, [bg], 2.9, false, WHITE)
   return {
-    '--player-text-color': WHITE,
-    '--controls-color': controls,
-    '--progress-color': controls,
-    '--primary-color': bg
+    colors: {
+      '--player-text-color': WHITE,
+      '--controls-color': controls,
+      '--progress-color': controls,
+      '--primary-color': bg
+    }
   }
 }
 
-function spotlightColorTargets(cover: CoverColors): Record<string, RGBColor> {
+function spotlightColorTargets(cover: CoverColors): ColourTargets {
   const sig = signatureColor(cover)
   // Spotlight is two blobs: the primary signature colour and the
   // cover's secondary tone (see secondaryRgb), so the glow shows two
   // distinct tones blending. A shade of the signature appears only
-  // when the cover has no second tone to show.
+  // when the cover has no second tone to show. The glow is masked
+  // off the text column in BlobBackground and dimmed in text-only,
+  // so black is the ground the controls are solved against, at
+  // their rendered opacity.
   const sec = secondaryRgb(cover)
-  const controls = themedControlsColor(cover, [BLACK], 4.5)
-  const targets: Record<string, RGBColor> = {
+  const controls = themedControlsColor(cover, [BLACK], 3.4, false, WHITE)
+  const colors: Record<string, RGBColor> = {
     '--player-text-color': WHITE,
     '--controls-color': controls,
     '--progress-color': controls
   }
   if (sig && sec) {
-    targets['--start-color'] = sig.array()
-    targets['--end-color'] = sec
+    colors['--start-color'] = sig.array()
+    colors['--end-color'] = sec
     const hex = (rgb: RGBColor) =>
       `#${rgb.map((value) => value.toString(16).padStart(2, '0')).join('')}`
     console.log(`PlayThing blobs primary=${sig.hex()} secondary=${hex(sec)}`)
   }
-  return targets
+  return { colors }
 }
 
-function blackOledColorTargets(cover: CoverColors): Record<string, RGBColor> {
-  const sig = signatureColor(cover)
-  if (!sig)
-    return { '--player-text-color': WHITE, '--controls-color': WHITE, '--progress-color': WHITE }
-  const adjusted = adjustColorIfTooDark(sig.array())
-  // Progress bar: same album-derived colour as the controls.
-  return { '--player-text-color': WHITE, '--controls-color': adjusted, '--progress-color': adjusted }
-}
-
-function colorTargetsFor(cover: CoverColors, option?: string): Record<string, RGBColor> {
-  // Blur needs a primary colour for its base fill, same as Match.
-  if (option && ['match', 'match-dark', 'blur'].includes(option)) {
-    return matchColorTargets(cover, option)
+function blackOledColorTargets(cover: CoverColors): ColourTargets {
+  // Same rendered-opacity solver as every other mode. The old path
+  // floored the signature at 4.5:1 full strength in RGB, which is
+  // about 3.4:1 for the off glyphs and greyer than it needed to be.
+  const controls = themedControlsColor(cover, [BLACK], 3.4, false, WHITE)
+  return {
+    colors: {
+      '--player-text-color': WHITE,
+      '--controls-color': controls,
+      '--progress-color': controls
+    }
   }
+}
+
+function colorTargetsFor(cover: CoverColors, option?: string): ColourTargets {
+  if (option === 'blur') return blurColorTargets(cover)
+  if (option === 'match' || option === 'match-dark') return matchColorTargets(cover, option)
   if (option === 'contrast') return contrastColorTargets(cover)
   if (option === 'spotlight') return spotlightColorTargets(cover)
-  if (option === 'black-oled') return blackOledColorTargets(cover)
-  const controls = themedControlsColor(cover, [BLACK], 4.5)
-  return { '--player-text-color': WHITE, '--controls-color': controls, '--progress-color': controls }
+  return blackOledColorTargets(cover)
+}
+
+// Missing or broken art, in every mode: a neutral page, neutral
+// blobs, and readable neutral controls. These are the main.css boot
+// values, animated to, so a no-art track never wears the previous
+// cover's colours and boot never has colourless controls.
+const NEUTRAL_TARGETS: ColourTargets = {
+  colors: {
+    '--player-text-color': WHITE,
+    '--controls-color': [214, 214, 214],
+    '--progress-color': [214, 214, 214],
+    '--primary-color': [23, 23, 23],
+    '--start-color': [42, 42, 42],
+    '--end-color': [64, 64, 64]
+  },
+  numbers: { '--blur-scrim-top': 0.4, '--blur-scrim-bottom': 0.6 }
+}
+
+/** Animate to the neutral palette for a track with no usable art. */
+export function applyNeutralColours(duration: number = trackTransitionMs()) {
+  document.documentElement.style.setProperty('--album-image', 'none')
+  animateCssColors(NEUTRAL_TARGETS.colors, duration, NEUTRAL_TARGETS.numbers)
 }
 
 // ── Entry points ─────────────────────────────────────────────────────────────
@@ -421,7 +536,14 @@ export function applyPreparedColours(
   )
   // Text colour is one of the animated targets: Match on a light
   // cover needs black ink, and forcing white here would snap it.
-  animateCssColors(colorTargetsFor(prepared.cover, settings?.backgroundOption), duration)
+  // Modes without a scrim reset it, so returning to Blur never starts
+  // from another cover's deepened scrim.
+  const targets = colorTargetsFor(prepared.cover, settings?.backgroundOption)
+  animateCssColors(
+    targets.colors,
+    duration,
+    targets.numbers ?? { '--blur-scrim-top': 0.4, '--blur-scrim-bottom': 0.6 }
+  )
 }
 
 // Generation guard for the standalone path (background mode switch):
@@ -431,11 +553,19 @@ export function applyPreparedColours(
 let colourGeneration = 0
 
 export async function setAppColours(settings: ColourSettings, imageUrl: string) {
-  // No track loaded yet (e.g. right after startup or when playback stops):
-  // there is nothing to derive colours from.
-  if (!imageUrl) return
+  // No art, or art that will not load: the neutral palette, never the
+  // previous cover's colours and never no colours at all.
+  if (!imageUrl) {
+    colourGeneration++
+    applyNeutralColours()
+    return
+  }
   const generation = ++colourGeneration
   const prepared = await prepareAppColours(imageUrl)
-  if (!prepared || generation !== colourGeneration) return
+  if (generation !== colourGeneration) return
+  if (!prepared) {
+    applyNeutralColours()
+    return
+  }
   applyPreparedColours(settings, prepared)
 }

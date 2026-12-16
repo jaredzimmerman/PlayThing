@@ -52,7 +52,10 @@ export interface MaMediaItem {
   media_type: string // track | album | artist | playlist | folder | ...
   version?: string
   favorite?: boolean
+  /** Seconds. */
   duration?: number
+  track_number?: number | null
+  disc_number?: number | null
   year?: number | null
   artists?: Array<{ name: string; item_id?: string; provider?: string }>
   album?: { name: string; item_id?: string; provider?: string } | null

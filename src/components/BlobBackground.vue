@@ -525,11 +525,11 @@ onUnmounted(() => {
 }
 
 .blob-path-primary {
-  fill: var(--start-color, #000);
+  fill: var(--start-color, #2a2a2a);
 }
 
 .blob-path-secondary {
-  fill: var(--end-color, #000);
+  fill: var(--end-color, #404040);
 }
 
 .blob-primary,
@@ -569,26 +569,30 @@ onUnmounted(() => {
   filter: blur(80px);
 }
 
-/* Text layouts, text-only included: box tied to the regular cover
-   and centered on it, with the same edge guarantee as art-only. The
-   ellipse stops inside every screen edge and before the text column. */
+/* Text layouts: box tied to the regular cover and centered on it,
+   with the same edge guarantee as art-only. The ellipse stops inside
+   every screen edge and before the text column, but only just: at
+   23% with a 1.18 box the glow spilled top and bottom and was
+   clipped to nothing at the sides, so the cover sat in a vertical
+   smear (qa2-player). The wider box puts real glow in both gutters
+   and the mask still ends short of the type. */
 .blob-background--regular {
   -webkit-mask-image: radial-gradient(
-    ellipse 23% 46% at calc(var(--page-margin) + (var(--art-regular-size) / 2)) 50%,
-    #000 76%,
+    ellipse 24% 46% at calc(var(--page-margin) + (var(--art-regular-size) / 2)) 50%,
+    #000 72%,
     transparent 100%
   );
   mask-image: radial-gradient(
-    ellipse 23% 46% at calc(var(--page-margin) + (var(--art-regular-size) / 2)) 50%,
-    #000 76%,
+    ellipse 24% 46% at calc(var(--page-margin) + (var(--art-regular-size) / 2)) 50%,
+    #000 72%,
     transparent 100%
   );
 }
 .blob-background--regular .blob-primary,
 .blob-background--regular .blob-secondary {
-  width: calc(var(--art-regular-size) * 1.18);
-  left: calc(var(--page-margin) + (var(--art-regular-size) / 2) - (var(--art-regular-size) * 0.59));
-  top: calc(50% - (var(--art-regular-size) * 0.59));
+  width: calc(var(--art-regular-size) * 1.32);
+  left: calc(var(--page-margin) + (var(--art-regular-size) / 2) - (var(--art-regular-size) * 0.66));
+  top: calc(50% - (var(--art-regular-size) * 0.66));
   filter: blur(80px);
 }
 
@@ -600,10 +604,27 @@ onUnmounted(() => {
   top: calc(50% - (var(--blob-art-only-size) / 2) - var(--art-only-stack-shift));
 }
 
-/* Text-only has no cover to absorb the glow. Full strength it was a
-   bright ball behind the title at about 1.8:1 for white text. */
+/* Text-only has no cover to absorb the glow, and no cover column to
+   confine it either: kept at the regular geometry it was a dim ball
+   in the left third of an empty screen. It spreads across the frame
+   instead, dimmer and softer. Brightness is the legibility bound:
+   two screened blobs at 0.26 cannot lift the page past about 45%
+   grey even for a white cover, so white type keeps 3.4:1 or better
+   at the brightest point of the glow. */
+.blob-background--text-only {
+  -webkit-mask-image: radial-gradient(ellipse 36% 47% at 38% 52%, #000 68%, transparent 100%);
+  mask-image: radial-gradient(ellipse 36% 47% at 38% 52%, #000 68%, transparent 100%);
+}
+
+.blob-background--text-only .blob-primary,
+.blob-background--text-only .blob-secondary {
+  width: calc(var(--art-regular-size) * 1.75);
+  left: calc(38% - (var(--art-regular-size) * 0.875));
+  top: calc(52% - (var(--art-regular-size) * 0.875));
+}
+
 .blob-background--text-only .blob {
-  filter: blur(90px) brightness(0.32);
+  filter: blur(110px) brightness(0.26);
 }
 
 svg {

@@ -1,16 +1,40 @@
 <template>
-  <div id="app">
+  <div id="app" :class="{ 'has-disconnect-banner': showDisconnectBanner }">
     <NowPlaying />
     <!-- Live-source disconnect banner: offline must not look identical to
          healthy playback (100x-judge F44). -->
-    <div v-if="showDisconnectBanner" class="disconnect-banner" role="alert">
-      {{ disconnectMessage }}
+    <div
+      v-if="showDisconnectBanner"
+      class="disconnect-banner"
+      :class="{ 'disconnect-banner--art-only': showPlayer && effectiveTextOption === 'none' }"
+      role="alert"
+    >
+      <span class="disconnect-banner__message">{{ disconnectMessage }}</span>
+      <button
+        v-if="!maConnected"
+        type="button"
+        class="disconnect-banner__retry"
+        :disabled="maConnecting"
+        @click="maStore.connect()"
+      >
+        <LoadingSpinner v-if="maConnecting" label="Reconnecting" />
+        <span>Retry</span>
+      </button>
+      <button
+        type="button"
+        class="disconnect-banner__dismiss"
+        aria-label="Dismiss"
+        @click="bannerDismissed = true"
+      >
+        <UiIcon name="close" />
+      </button>
     </div>
     <DevicePill />
     <SpeakerPicker />
     <LibraryBrowse />
-    <div
-      v-show="showSettingButton"
+    <button
+      type="button"
+      v-show="showSettingButton && !overlayOpen"
       class="settings-container fade-slide-up"
       :class="{
         'settings-container--player': showPlayer,
@@ -22,12 +46,12 @@
     >
       <SettingIcon aria-hidden="true" />
       <span>SETTINGS</span>
-    </div>
+    </button>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import NowPlaying from '@/components/NowPlaying.vue'
 import DevicePill from '@/components/DevicePill.vue'
 import SpeakerPicker from '@/components/SpeakerPicker.vue'
@@ -38,14 +62,21 @@ import { usePresenceStore } from '@/stores/presence'
 import { useMusicAssistantStore } from '@/stores/musicAssistant'
 import { useSettingsStore } from '@/stores/settings'
 import SettingIcon from '@/assets/SettingIcon.svg?component'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import UiIcon from '@/components/UiIcon.vue'
 import { storeToRefs } from 'pinia'
 const router = useRouter()
 const appStore = useAppStore()
 const presenceStore = usePresenceStore()
 const maStore = useMusicAssistantStore()
-const { showSettingButton, showSpeakerPicker, showLibrary, showPlayer } = storeToRefs(appStore)
+const { showSettingButton, showSpeakerPicker, showLibrary, showPlayer, showRecentlyPlayed } =
+  storeToRefs(appStore)
 const { effectiveTextOption } = storeToRefs(useSettingsStore())
-const { connected: maConnected, connectionError: maError } = storeToRefs(maStore)
+const {
+  connected: maConnected,
+  connecting: maConnecting,
+  connectionError: maError
+} = storeToRefs(maStore)
 
 const online = ref(navigator.onLine)
 const onOnline = () => (online.value = true)
@@ -59,14 +90,34 @@ onUnmounted(() => {
   window.removeEventListener('offline', onOffline)
 })
 
-const showDisconnectBanner = computed(
+// The picker and library carry their own disconnected and error
+// surfaces, and Recents is a sheet of its own, so neither the banner
+// nor the Settings button rides on top of an overlay. The button used
+// to overlap the picker chevron and sit sharp over library covers,
+// and the banner covered the Recents heading (QA Dec 15, 2026).
+// Idle Recents is not an overlay, so the button stays reachable there.
+const overlayOpen = computed(
+  () => showSpeakerPicker.value || showLibrary.value || showRecentlyPlayed.value
+)
+const disconnected = computed(
   () => !online.value || (!maConnected.value && maError.value !== '')
+)
+const bannerDismissed = ref(false)
+watch(disconnected, (isDisconnected) => {
+  if (!isDisconnected) bannerDismissed.value = false
+})
+const showDisconnectBanner = computed(
+  () => disconnected.value && !bannerDismissed.value && !overlayOpen.value
 )
 // Settings shows only on a swipe up from the bottom edge (Jared,
 // 2026-12-15). The old idle close-tier reveal is gone: walking up to
 // the Word Clock, tapping, and presence tiers never show it.
 const disconnectMessage = computed(() =>
-  !online.value ? 'OFFLINE — CHECK CONNECTION' : 'MUSIC ASSISTANT DISCONNECTED'
+  !online.value
+    ? maConnected.value
+      ? 'OFFLINE · CHECK CONNECTION'
+      : 'OFFLINE · MUSIC ASSISTANT UNREACHABLE'
+    : 'MUSIC ASSISTANT DISCONNECTED'
 )
 
 function openSettings() {
@@ -109,16 +160,111 @@ onMounted(async () => {
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
-  padding: var(--space-2) var(--space-4);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border: 2px solid #ff8a80;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.75);
+  /* Solid, so it reads the same on a light Match cover as on black. */
+  background: #000;
   color: #ff8a80;
   font-family: var(--font-body);
-  font-size: var(--type-section);
+  font-size: var(--type-label);
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0.1em;
   white-space: nowrap;
+
+  &__retry {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--touch-min);
+    padding: 0 var(--space-3);
+    border: 2px solid #ff8a80;
+    border-radius: 999px;
+    background: none;
+    color: #ff8a80;
+    font-family: var(--font-body);
+    font-size: var(--type-label);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      background-color 0.08s ease,
+      color 0.08s ease;
+
+    &:active:not(:disabled) {
+      background: #ff8a80;
+      color: #000;
+    }
+
+    &:focus-visible {
+      outline: 3px solid #ff8a80;
+      outline-offset: 3px;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.65;
+    }
+  }
+
+  &__dismiss {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: #ff8a80;
+    cursor: pointer;
+    transition:
+      background-color 0.08s ease,
+      color 0.08s ease;
+
+    svg {
+      width: 1.875rem;
+      height: 1.875rem;
+    }
+
+    &:active {
+      background: #ff8a80;
+      color: #000;
+    }
+
+    &:focus-visible {
+      outline: 3px solid #ff8a80;
+      outline-offset: -3px;
+    }
+  }
+
+  /* Art-only: the centered cover reaches nearly to the top edge, so
+     a centered banner sat on the art. The top-left corner is empty
+     in every pose; the chip wraps inside the margin beside the cover
+     and never crosses it. */
+  &--art-only {
+    left: var(--page-margin);
+    transform: none;
+    white-space: normal;
+    line-height: 1.25;
+    font-size: var(--type-label);
+    border-radius: 2rem;
+    max-width: calc((100vw - var(--art-only-size)) / 2 - var(--page-margin) - var(--space-3));
+  }
+}
+
+/* Text-only: the title owns the top of the screen, so the banner
+   reserves its strip and the type eases below it instead of being
+   covered (Player.vue transitions the move). */
+.has-disconnect-banner :deep(.top-details) {
+  top: calc(var(--page-margin) + 6.5rem);
 }
 
 .settings-container {
@@ -143,9 +289,25 @@ onMounted(async () => {
   line-height: 1;
   letter-spacing: 0.1em;
   cursor: pointer;
-  /* z-31: above the Recents overlay (z-30) so the button stays reachable
-     on Recents idle, below the disconnect banner (z-40). */
+  background: none;
+  border: none;
+  border-radius: 999px;
+  transition: background-color 0.08s ease;
+  /* z-31: above Recents (z-30) so the button stays reachable on
+     Recents idle, below the disconnect banner (z-40). Overlays hide
+     it outright, above. */
   z-index: 31;
+
+  /* A gray wash rather than white or black: this button sits on the
+     black clock and on light Match covers, and its ink flips. */
+  &:active {
+    background: rgba(128, 128, 128, 0.45);
+  }
+
+  &:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: -3px;
+  }
 
   svg {
     width: 2rem;

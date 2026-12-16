@@ -1,9 +1,9 @@
 <template>
-  <div id="app">
-    <div class="timestamp">
-      <span class="time-text">{{ hours }}</span>
-      <span class="colon" v-show="hours != ''">:</span>
-      <span class="time-text">{{ minutes }}</span>
+  <div class="clock">
+    <div class="clock__face">
+      <span class="clock__hours">{{ hours }}</span>
+      <span class="clock__colon" v-show="hours">:</span>
+      <span class="clock__minutes">{{ minutes }}</span>
     </div>
   </div>
 </template>
@@ -33,48 +33,4 @@ onUnmounted(() => {
 })
 </script>
 
-<style scoped>
-#app {
-  font-family: var(--font-body);
-  background-color: #000;
-  color: #fff;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  width: 100%;
-  overflow: hidden;
-}
-
-.container {
-}
-
-.time-text {
-  /*font-size: 280px;*/
-  font-size: 20vw;
-  font-weight: 100;
-  line-height: 338.86px;
-  letter-spacing: 0.15em;
-  text-align: center;
-}
-
-.colon {
-  /*font-size: 280px;*/
-  font-size: 20vw;
-  font-weight: 100;
-  line-height: 338.86px;
-  letter-spacing: 0.15em;
-  text-align: center;
-  color: #666666;
-}
-
-.meridian {
-  /*font-size: 140px;*/
-  font-size: 10vw;
-  font-weight: 100;
-  line-height: 169.43px;
-  letter-spacing: 0.15em;
-  text-align: center;
-  color: #666666;
-}
-</style>
+<style src="@/styles/components/clock.scss" lang="scss" scoped></style>

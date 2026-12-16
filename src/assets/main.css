@@ -1,10 +1,32 @@
 * {
   user-select: none;
+  /* The Android WebView paints its own square rgba(0,0,0,0.18) tap
+     flash unless this is off. Every surface draws its own themed
+     pressed state instead (qa2-player, 2026-12-15). */
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Keyboard focus must be visible from across the room — the browser's
+/* Neutral player palette before any cover is extracted, and for a
+   track with missing or broken art. Without these the controls,
+   progress, and Match page had no colour at all at boot, and a
+   missing-art track kept the previous cover's colours. colors.ts
+   animates to the same neutrals (NEUTRAL_TARGETS). */
+:root {
+  --player-text-color: rgb(255, 255, 255);
+  --controls-color: rgb(214, 214, 214);
+  --progress-color: rgb(214, 214, 214);
+  --primary-color: rgb(23, 23, 23);
+  --start-color: rgb(42, 42, 42);
+  --end-color: rgb(64, 64, 64);
+  --blur-scrim-top: 0.4;
+  --blur-scrim-bottom: 0.6;
+}
+
+/* Keyboard focus must be visible from across the room. The browser's
    1px default outline was indistinguishable from control borders
-   (100x-judge F43). */
+   (100x-judge F43). White here is for the dark overlays and Settings;
+   player controls override the colour with the cover ink, because a
+   white ring vanishes on a light Match page. */
 :focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;

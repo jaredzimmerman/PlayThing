@@ -1,6 +1,6 @@
 <template>
   <div id="app">
-    <div class="container" ref="containerRef">
+    <div class="container">
       <span class="time-text"
         >{{ time }} <span class="meridian">{{ meridian }}</span></span
       >
@@ -8,11 +8,10 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 
 const time = ref('')
 const meridian = ref('')
-const containerRef = ref<HTMLElement | null>(null)
 let interval: ReturnType<typeof setInterval> | null = null
 
 function getNow() {
@@ -115,57 +114,47 @@ function timeToWords(hours: number, minutes: number) {
     59: 'fifty-nine'
   }
 
+  // Midnight and 3am are not the morning, and 1:01 is not "One one"
+  // (QA Dec 15, 2026).
+  if (minutes === 0 && hours === 0) return ['Midnight', '']
+  if (minutes === 0 && hours === 12) return ['Noon', '']
   const period =
-    hours >= 18 ? 'in the evening' : hours >= 12 ? 'in the afternoon' : 'in the morning'
+    hours >= 22 || hours < 5
+      ? 'at night'
+      : hours < 12
+        ? 'in the morning'
+        : hours < 18
+          ? 'in the afternoon'
+          : 'in the evening'
 
   hours = hours % 12
   hours = hours ? hours : 12 // the hour '0' should be '12'
 
   const hourWord = numbersToWords[hours]
-  const minuteWord = minutes === 0 ? minutesToWords[0] : minutesToWords[minutes]
+  const minuteWord =
+    minutes > 0 && minutes < 10 ? `oh ${minutesToWords[minutes]}` : minutesToWords[minutes]
 
   return [`${hourWord} ${minuteWord}`, period]
 }
 
-// Scale the clock to fit the screen. Start from a large size and shrink
-// until the whole phrase fits inside the viewport with a margin. This
-// measures the real rendered size, so it holds no matter what the OS
-// font scale or WebView text zoom does.
-function fit() {
-  const el = containerRef.value
-  if (!el) return
-  let size = Math.min(window.innerWidth * 0.12, 320)
-  el.style.fontSize = `${size}px`
-  const maxW = window.innerWidth * 0.92
-  const maxH = window.innerHeight * 0.92
-  for (let i = 0; i < 80; i++) {
-    const r = el.getBoundingClientRect()
-    if (r.width <= maxW && r.height <= maxH) break
-    size *= 0.95
-    el.style.fontSize = `${size}px`
-  }
-}
-
-function scheduleFit() {
-  nextTick(() => requestAnimationFrame(fit))
-}
-
 onMounted(() => {
   getNow()
-  scheduleFit()
   interval = setInterval(getNow, 1000)
-  window.addEventListener('resize', scheduleFit)
 })
 
 onUnmounted(() => {
   if (interval !== null) clearInterval(interval)
-  window.removeEventListener('resize', scheduleFit)
 })
-
-watch([time, meridian], scheduleFit)
 </script>
 
 <style scoped>
+/* One fixed size, wrapping. The old fit-to-screen pass resized the
+   phrase every minute, so "One oh one" and "Twelve thirty-eight"
+   were different clocks, and the meridian sat at half white, weight
+   100, faint across a kitchen (QA Dec 15, 2026). The size is in vw
+   with text-size-adjust off, so OS font scale and WebView text zoom
+   still cannot push it off screen, and a long phrase wraps instead
+   of shrinking. */
 #app {
   font-family: var(--font-body);
   background-color: #000;
@@ -176,7 +165,6 @@ watch([time, meridian], scheduleFit)
   height: 100vh;
   width: 100%;
   overflow: hidden;
-  /* Ignore OS-level type scaling (Android font_scale / WebView text zoom). */
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
 }
@@ -184,25 +172,28 @@ watch([time, meridian], scheduleFit)
 .container {
   color: white;
   text-align: center;
+  max-width: 90vw;
   padding: 4vh 4vw;
   box-sizing: border-box;
+  font-size: min(6.5vw, 13vh);
+  text-wrap: balance;
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
 }
 
 .time-text {
-  font-weight: 100;
+  font-weight: 200;
   /* The space between the time and the meridian lives inside this span,
      so it renders at the same size as the words. Previously it was a
      bare &nbsp; between two spans, which inherited the base font size
      and rendered nearly invisible. */
-  letter-spacing: 0.15em;
-  line-height: 1.2;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
 }
 
 .meridian {
-  color: rgb(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.72);
 }
 </style>

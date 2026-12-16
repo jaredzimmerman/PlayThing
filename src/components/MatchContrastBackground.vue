@@ -10,7 +10,7 @@
   justify-content: center;
   align-items: center;
   position: relative;
-  background-color: var(--primary-color);
+  background-color: var(--primary-color, #171717);
   width: 100%;
   height: 100vh;
   overflow: hidden;

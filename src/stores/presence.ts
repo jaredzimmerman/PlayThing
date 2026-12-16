@@ -63,6 +63,10 @@ export const usePresenceStore = defineStore('presence', () => {
   const { presenceTextOverride, manualTextOverride } = storeToRefs(settingsStore)
 
   const tier = ref<PresenceTier>('away')
+  // Last face size any input reported, for the Settings calibration
+  // readout. The threshold used to be a bare number with nothing to
+  // calibrate against (QA Dec 15, 2026).
+  const lastFaceSize = ref<number | null>(null)
   const lastSignalAt = ref(0)
   // Last moment any input reported someone present. Downgrade deadlines are
   // computed from this, so repeated "absent" reports cannot re-arm the
@@ -152,6 +156,7 @@ export const usePresenceStore = defineStore('presence', () => {
 
   /** Report binary presence (+ optional face size fraction) from any source. */
   function reportPresent(present: boolean, faceSize?: number) {
+    if (faceSize !== undefined && Number.isFinite(faceSize)) lastFaceSize.value = faceSize
     if (!present) {
       // Absence only arms the linger timers (deadlines computed from
       // lastPresentAt, so repeats don't extend them); no instant downgrade.
@@ -260,6 +265,7 @@ export const usePresenceStore = defineStore('presence', () => {
 
   return {
     tier,
+    lastFaceSize,
     lastSignalAt,
     reportTier,
     reportPresent,

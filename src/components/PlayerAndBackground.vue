@@ -54,6 +54,14 @@ const backgroundComponent = computed(
   background-color: #000;
 }
 
+/* The paused fade eases. It was an inline opacity with no
+   transition, so the whole screen stepped to half brightness in one
+   frame 30 seconds after a pause (qa2-player). */
+.player,
+.background {
+  transition: opacity 900ms ease;
+}
+
 .player {
   position: absolute;
   height: 100vh;

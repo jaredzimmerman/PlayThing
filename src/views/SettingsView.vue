@@ -1,27 +1,42 @@
 <template>
   <div id="setting-screen">
-    <div class="closeIconContainer">
-      <img src="@/assets/CloseIcon.svg?url" @click="router.back()" alt="Close" />
-    </div>
-    <div class="container">
-      <div class="img-container">
-        <div>
-          <img src="@/assets/text-logo.svg?url" class="logo" alt="PlayThing Logo" />
-        </div>
-      </div>
+    <CloseButton class="close-button-fixed" @click="router.back()" />
+
+    <!-- A rail, not a logo column. The sticky mark took 42 percent of
+         the screen while presence calibration sat four screens down
+         with no navigation and no scrollbar (QA Dec 15, 2026). -->
+    <aside class="rail">
+      <img src="@/assets/text-logo.svg?url" class="logo" alt="PlayThing" />
+      <nav aria-label="Settings sections">
+        <button
+          v-for="section in sections"
+          :key="section.id"
+          type="button"
+          @click="goTo(section.id)"
+        >
+          {{ section.label }}
+        </button>
+      </nav>
+    </aside>
+
+    <ScrollRegion class="settings-scroll">
       <div class="setting-container">
         <h2 class="mainTitle">SETTINGS</h2>
-        <section>
+
+        <section id="settings-nothing">
           <h3>Nothing playing</h3>
           <ul>
             <li
               v-for="option in nothingPlayingOptions"
               :key="option.value"
+              :class="{ selected: nothingPlayingOption.includes(option.value) }"
               @click="setNothingPlaying(option.value)"
             >
-              <span v-if="nothingPlayingOption.includes(option.value)"
-                ><img src="@/assets/CaretIcon.svg?url" alt="Selected"
-              /></span>
+              <UiIcon
+                v-if="nothingPlayingOption.includes(option.value)"
+                name="check"
+                class="row-check"
+              />
               <span
                 v-if="option.value != 'regular-clock'"
                 :class="option.value === nothingPlayingOption ? 'active' : ''"
@@ -44,71 +59,87 @@
             </li>
           </ul>
         </section>
-        <section>
+
+        <section id="settings-background">
           <h3>Background</h3>
           <ul>
             <li
               v-for="option in backgroundOptions"
               :key="option.value"
+              :class="{ selected: option.value === backgroundOption }"
               @click="setBackgroundOption(option.value)"
             >
-              <span v-if="option.value === backgroundOption"
-                ><img src="@/assets/CaretIcon.svg?url" alt="Selected"
-              /></span>
+              <UiIcon v-if="option.value === backgroundOption" name="check" class="row-check" />
               <span :class="option.value === backgroundOption ? 'active' : ''">{{
                 option.title
               }}</span>
             </li>
           </ul>
         </section>
-        <section>
-          <h3>Text Size & Album Art</h3>
+
+        <section id="settings-text">
+          <h3>Text Size &amp; Album Art</h3>
           <!-- While presence tiers are on they drive text size; say so
-               instead of offering a control that does nothing (F45). -->
+               instead of offering a control that does nothing (F45).
+               The options collapse away rather than sitting there at
+               0.4 opacity over muted gray. -->
           <p v-if="presenceTiersEnabled" class="portal-note">
-            Presence tiers control text size while they're on — turn them off (Presence, below)
-            to set it manually.
+            Presence tiers control text size while they're on. Turn them off (Presence, below) to
+            set it manually.
           </p>
-          <ul :class="{ 'options-disabled': presenceTiersEnabled }">
+          <ul v-else>
             <li
               v-for="option in textOptions"
               :key="option.value"
+              :class="{ selected: option.value === textOption }"
               @click="setTextOption(option.value)"
             >
-              <span v-if="option.value === textOption"
-                ><img src="@/assets/CaretIcon.svg?url" alt="Selected"
-              /></span>
+              <UiIcon v-if="option.value === textOption" name="check" class="row-check" />
               <span :class="option.value === textOption ? 'active' : ''">{{ option.title }}</span>
             </li>
           </ul>
         </section>
-        <section>
+
+        <section id="settings-miscellaneous">
           <h3>Miscellaneous</h3>
           <ul>
             <li
               v-for="option in miscellaneousOptions"
               :key="option.value"
+              :class="{ selected: miscellaneousOption.includes(option.value) }"
               @click="setMiscellaneousOption(option.value)"
             >
-              <span v-if="miscellaneousOption.includes(option.value)"
-                ><img src="@/assets/CaretIcon.svg?url" alt="Selected"
-              /></span>
+              <UiIcon
+                v-if="miscellaneousOption.includes(option.value)"
+                name="check"
+                class="row-check"
+              />
               <span :class="miscellaneousOption.includes(option.value) ? 'active' : ''">{{
                 option.title
               }}</span>
             </li>
+            <li class="action" @click="showShortcuts = true">
+              <span>Gestures and shortcuts</span>
+              <UiIcon name="chevron-right" class="row-chevron" />
+            </li>
           </ul>
         </section>
 
-        <section>
+        <section id="settings-speakers">
           <h3>Speakers &amp; Library</h3>
           <ul>
-            <li @click="openSpeakers"><span>Choose speakers / groups</span></li>
-            <li @click="openLibrary"><span>Browse library</span></li>
+            <li class="action" @click="openSpeakers">
+              <span>Choose speakers / groups</span>
+              <UiIcon name="chevron-right" class="row-chevron" />
+            </li>
+            <li class="action" @click="openLibrary">
+              <span>Browse library</span>
+              <UiIcon name="chevron-right" class="row-chevron" />
+            </li>
           </ul>
         </section>
 
-        <section>
+        <section id="settings-music-assistant">
           <h3>Music Assistant</h3>
           <label class="portal-field">
             <span>Server URL</span>
@@ -129,33 +160,68 @@
               autocomplete="off"
             />
           </label>
-          <ul>
-            <li @click="connectMa">
-              <span>{{ connecting ? 'Connecting…' : connected ? 'Connected' : 'Connect' }}</span>
-            </li>
-          </ul>
-          <p v-if="connectionError" class="portal-note">{{ connectionError }}</p>
+          <div class="status-row">
+            <span class="status">
+              <span class="status-dot" :class="{ on: connected }"></span>
+              {{ connecting ? 'Connecting' : connected ? 'Connected' : 'Not connected' }}
+            </span>
+            <button type="button" class="pill-button" :disabled="connecting" @click="connectMa">
+              <LoadingSpinner v-if="connecting" label="Connecting to Music Assistant" />
+              <span>{{ connected ? 'Reconnect' : 'Connect' }}</span>
+            </button>
+          </div>
+          <p v-if="connectionError" class="portal-error" role="alert">{{ connectionError }}</p>
           <p v-if="serverVersion" class="portal-note">Server {{ serverVersion }}</p>
         </section>
 
-        <section>
+        <section id="settings-presence">
           <h3>Presence</h3>
           <ul>
-            <li @click="setPresenceTiersEnabled(!presenceTiersEnabled)">
-              <span v-if="presenceTiersEnabled"
-                ><img src="@/assets/CaretIcon.svg?url" alt="On"
-              /></span>
+            <li
+              :class="{ selected: presenceTiersEnabled }"
+              @click="setPresenceTiersEnabled(!presenceTiersEnabled)"
+            >
+              <UiIcon v-if="presenceTiersEnabled" name="check" class="row-check" />
               <span :class="presenceTiersEnabled ? 'active' : ''">Presence tiers</span>
             </li>
-            <li @click="animatePresenceTransitions = !animatePresenceTransitions">
-              <span v-if="animatePresenceTransitions"
-                ><img src="@/assets/CaretIcon.svg?url" alt="On"
-              /></span>
+            <li
+              :class="{ selected: animatePresenceTransitions }"
+              @click="animatePresenceTransitions = !animatePresenceTransitions"
+            >
+              <UiIcon v-if="animatePresenceTransitions" name="check" class="row-check" />
               <span :class="animatePresenceTransitions ? 'active' : ''"
                 >Animate presence transitions</span
               >
             </li>
           </ul>
+
+          <!-- Something to calibrate against: the tier right now, the
+               last face size reported, and where the threshold sits. -->
+          <div class="presence-readout">
+            <p>
+              <strong>{{ tierLabel }}</strong>
+              <span v-if="lastFaceSize !== null">
+                · face {{ Math.round(lastFaceSize * 100) }}% of frame width
+              </span>
+              <span v-else> · no face signal yet</span>
+            </p>
+            <div class="presence-bar" aria-hidden="true">
+              <span
+                v-if="lastFaceSize !== null"
+                class="presence-bar__fill"
+                :style="{ width: `${Math.min(100, lastFaceSize * 100)}%` }"
+              ></span>
+              <span
+                class="presence-bar__threshold"
+                :style="{ left: `${Math.min(100, faceCloseThreshold * 100)}%` }"
+              ></span>
+            </div>
+            <p class="presence-readout__key">
+              The tick is the close threshold. Stand where close should start and set the threshold
+              to the face size you see.
+            </p>
+          </div>
+
           <label class="portal-field">
             <span>Presence websocket URL</span>
             <input
@@ -165,24 +231,31 @@
               placeholder="ws://… (optional)"
             />
           </label>
-          <label class="portal-field">
-            <span>Close linger (seconds)</span>
-            <input type="number" min="1" max="120" v-model.number="closeLingerSeconds" />
-          </label>
-          <label class="portal-field">
-            <span>Away linger (seconds)</span>
-            <input type="number" min="5" max="600" v-model.number="awayLingerSeconds" />
-          </label>
-          <label class="portal-field">
-            <span>Close face-size threshold (0–1 of frame width)</span>
-            <input
-              type="number"
-              min="0.05"
-              max="0.95"
-              step="0.05"
-              v-model.number="faceCloseThreshold"
-            />
-          </label>
+          <StepperField
+            v-model="closeLingerSeconds"
+            label="Close linger"
+            :min="1"
+            :max="120"
+            :step="1"
+            suffix="seconds"
+          />
+          <StepperField
+            v-model="awayLingerSeconds"
+            label="Away linger"
+            :min="5"
+            :max="600"
+            :step="5"
+            suffix="seconds"
+          />
+          <StepperField
+            v-model="faceCloseThreshold"
+            label="Close face size threshold"
+            :min="0.05"
+            :max="0.95"
+            :step="0.05"
+            :decimals="2"
+            suffix="of frame width"
+          />
           <p class="portal-note">
             Away = album art only · Near = title + album · Close (&lt; ~2ft) = controls. Portal
             Presence is binary (~30s heartbeat); close is estimated from face size in the Android
@@ -190,14 +263,33 @@
           </p>
         </section>
 
-        <section>
+        <section id="settings-account">
           <h3>Account</h3>
+          <div class="status-row">
+            <span class="status">
+              <span class="status-dot" :class="{ on: authenticated }"></span>
+              {{
+                authenticated
+                  ? profileName
+                    ? `Spotify · ${profileName}`
+                    : 'Spotify connected'
+                  : 'Spotify not connected'
+              }}
+            </span>
+          </div>
           <ul>
-            <li @click="logout"><span>Logout</span></li>
+            <li v-if="authenticated" class="action" @click="logout">
+              <span>Logout</span>
+              <UiIcon name="chevron-right" class="row-chevron" />
+            </li>
+            <li v-else class="action" @click="router.push('/authorise')">
+              <span>Connect Spotify</span>
+              <UiIcon name="chevron-right" class="row-chevron" />
+            </li>
           </ul>
         </section>
 
-        <section class="credit-section">
+        <section id="settings-credits" class="credit-section">
           <h3>Credits</h3>
           <p>
             <strong>PlayThing</strong> is based on <strong>Nowify</strong> by
@@ -209,7 +301,10 @@
           </p>
           <p>PlayThing is not affiliated with Spotify.</p>
 
-          <p>More info at: <br /><span @click="openInfo()">https://jmz.fyi/plaything</span></p>
+          <p>More info at:</p>
+          <button type="button" class="credit-link" @click="openInfo()">
+            https://jmz.fyi/plaything
+          </button>
 
           <p>
             Open Source Libraries in use: @georgedoescode/spline, @spotify/web-api-ts-sdk,
@@ -218,7 +313,7 @@
           </p>
         </section>
       </div>
-    </div>
+    </ScrollRegion>
   </div>
 </template>
 
@@ -231,13 +326,38 @@ import {
   miscellaneousOptions
 } from '@/stores/settings'
 import { storeToRefs } from 'pinia'
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSpotifyStore } from '@/stores/spotify'
 import { useMusicAssistantStore } from '@/stores/musicAssistant'
+import { usePresenceStore } from '@/stores/presence'
 import { useAppStore } from '@/stores/app'
+import CloseButton from '@/components/CloseButton.vue'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
+import ScrollRegion from '@/components/ScrollRegion.vue'
+import StepperField from '@/components/StepperField.vue'
+import UiIcon from '@/components/UiIcon.vue'
 
 const router = useRouter()
+
+const sections = [
+  { id: 'settings-nothing', label: 'Nothing playing' },
+  { id: 'settings-background', label: 'Background' },
+  { id: 'settings-text', label: 'Text size' },
+  { id: 'settings-miscellaneous', label: 'Miscellaneous' },
+  { id: 'settings-speakers', label: 'Speakers' },
+  { id: 'settings-music-assistant', label: 'Music Assistant' },
+  { id: 'settings-presence', label: 'Presence' },
+  { id: 'settings-account', label: 'Account' },
+  { id: 'settings-credits', label: 'Credits' }
+]
+
+function goTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'start'
+  })
+}
 
 // Settings options are <li @click> rows (upstream markup). Make every
 // row keyboard-reachable and activatable: tabindex + role + Enter/Space
@@ -289,7 +409,11 @@ const {
 } = settingsStore
 
 const { connected, connecting, connectionError, serverVersion } = storeToRefs(maStore)
-const { showSpeakerPicker, showLibrary } = storeToRefs(appStore)
+const { showSpeakerPicker, showLibrary, showShortcuts } = storeToRefs(appStore)
+const { authenticated, profileName } = storeToRefs(spotifyStore)
+const { tier, lastFaceSize } = storeToRefs(usePresenceStore())
+
+const tierLabel = computed(() => ({ away: 'Away', near: 'Near', close: 'Close' })[tier.value])
 
 const { logout } = spotifyStore
 
@@ -316,65 +440,95 @@ function openInfo() {
 <style scoped lang="scss">
 /* Portal refinement: same page margin + 8pt grid as every screen.
    Original settings type was 45px/82.5px in a 50% column (overflow +
-   density); now clamp-bounded rows with a fixed caret slot so every
-   label starts on the same x. */
+   density); now clamp-bounded rows with a fixed check slot so every
+   label starts on the same x.
+ *
+ * QA Dec 15, 2026: a section rail instead of a 42 percent logo
+ * column, a real scroll thumb and a fade that only shows while more
+ * sits below, actions in primary with a chevron instead of the muted
+ * gray unselected options wear, full column fields with a focus
+ * underline, errors in red, and a close button that is a 72px solid
+ * disc. */
 #setting-screen {
   background-color: #000;
   color: var(--color-text-primary);
   font-family: var(--font-body);
   height: 100vh;
   width: 100vw;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   box-sizing: border-box;
-  /* Bottom edge fade: Settings is ~5 screens tall and had no scroll cue
-     (100x-judge F39) — presence calibration sits 4 screens down. */
-  mask-image: linear-gradient(to bottom, black calc(100% - 7rem), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 7rem), transparent 100%);
-}
-
-.container {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  width: 100%;
-  min-height: 100vh;
+  grid-template-columns: 28rem minmax(0, 1fr);
+  --settings-row: 5.5rem;
 }
 
-@media (max-width: 900px) {
-  .container {
+@media (max-width: 1100px) {
+  #setting-screen {
     grid-template-columns: minmax(0, 1fr);
   }
-  .img-container {
+  .rail {
     display: none;
   }
 }
 
-.img-container {
-  position: relative;
-}
-
-.img-container > div {
-  position: sticky;
-  top: 0;
-  height: 100vh;
+.rail {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
-  padding: var(--page-margin);
+  gap: var(--space-6);
+  padding: var(--page-margin) var(--space-4) var(--page-margin) var(--page-margin);
   box-sizing: border-box;
+  border-right: 1px solid var(--color-hairline);
+  min-height: 0;
+
+  nav {
+    display: flex;
+    flex-direction: column;
+  }
+
+  button {
+    background: none;
+    border: none;
+    border-radius: 0.75rem;
+    color: var(--color-text-muted);
+    font-family: var(--font-body);
+    font-size: var(--type-label);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-align: left;
+    cursor: pointer;
+    min-height: var(--touch-min);
+    padding: 0 var(--space-2);
+    margin-left: calc(-1 * var(--space-2));
+    transition:
+      background-color 0.08s ease,
+      color 0.08s ease;
+
+    &:active {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--color-text-primary);
+      outline-offset: -3px;
+    }
+  }
 }
 
 .logo {
-  width: 100%;
-  max-width: 34rem;
+  width: 14rem;
+  max-width: 100%;
   height: auto;
+}
+
+.settings-scroll {
+  --scroll-indicator-right: 0.75rem;
 }
 
 .setting-container {
   padding: var(--page-margin);
-  padding-top: calc(var(--page-margin) + var(--space-4));
+  padding-right: calc(var(--page-margin) + var(--space-4));
   box-sizing: border-box;
   min-width: 0;
 }
@@ -389,26 +543,16 @@ function openInfo() {
   margin: 0 0 var(--space-8);
 }
 
-.closeIconContainer {
+.close-button-fixed {
   position: fixed;
   top: var(--page-margin);
   right: var(--page-margin);
-  width: var(--touch-min);
-  height: var(--touch-min);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 3;
-  cursor: pointer;
-
-  img {
-    width: 3rem;
-    height: 3rem;
-  }
+  z-index: 10;
 }
 
 .setting-container section {
   margin-bottom: var(--space-8);
+  scroll-margin-top: var(--space-4);
 }
 
 .setting-container h3 {
@@ -431,21 +575,45 @@ function openInfo() {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: var(--row-height);
-  padding-left: 3rem;
+  gap: var(--space-2);
+  min-height: var(--settings-row);
+  padding: 0 var(--space-2) 0 3.5rem;
   cursor: pointer;
   border-bottom: 1px solid var(--color-hairline);
+  border-radius: 0.75rem;
   /* One casing system with the rest of the app (100x-judge F51). */
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  transition: background-color 0.08s ease;
 
-  img {
+  .row-check {
     position: absolute;
-    left: 0.25rem;
+    left: var(--space-2);
     top: 50%;
     transform: translateY(-50%);
-    width: 1.125rem;
-    height: 2.25rem;
+    width: 1.875rem;
+    height: 1.875rem;
+    color: #fff;
+  }
+
+  .row-chevron {
+    margin-left: auto;
+    width: 2rem;
+    height: 2rem;
+    color: var(--color-text-muted);
+  }
+
+  &.selected {
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  &:active {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-text-primary);
+    outline-offset: -3px;
   }
 
   span {
@@ -465,11 +633,133 @@ function openInfo() {
   span.colorless-active {
     color: var(--color-text-muted);
   }
+
+  /* An action is not an unselected option. Choose Speakers, Browse
+     Library, and Logout used to wear the same muted gray and read as
+     disabled. */
+  &.action {
+    padding-left: var(--space-2);
+
+    span {
+      color: var(--color-text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+  }
 }
 
-.setting-container ul.options-disabled {
-  opacity: 0.4;
-  pointer-events: none;
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--settings-row);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-row);
+  color: var(--color-text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-dot {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  border-radius: 50%;
+  background: #ff8a80;
+
+  &.on {
+    background: #1db954;
+  }
+}
+
+.pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  background: none;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  font-family: var(--font-body);
+  font-size: var(--type-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-4);
+  transition:
+    background-color 0.08s ease,
+    color 0.08s ease;
+
+  &:active:not(:disabled) {
+    background: #fff;
+    color: #000;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-text-primary);
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.65;
+  }
+}
+
+.presence-readout {
+  border: 1px solid var(--color-hairline);
+  border-radius: 1rem;
+  padding: var(--space-3);
+  margin: var(--space-4) 0;
+
+  p {
+    font-size: var(--type-row);
+    line-height: 1.35;
+    margin: 0 0 var(--space-3);
+    color: var(--color-text-muted);
+
+    strong {
+      color: var(--color-text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+  }
+}
+
+.presence-readout p.presence-readout__key {
+  font-size: var(--type-body);
+  line-height: 1.5;
+  margin: var(--space-3) 0 0;
+}
+
+.presence-bar {
+  position: relative;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+
+  &__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 999px;
+    background: #fff;
+  }
+
+  &__threshold {
+    position: absolute;
+    top: -0.5rem;
+    bottom: -0.5rem;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: #ff8a80;
+  }
 }
 
 section.credit-section {
@@ -479,7 +769,7 @@ section.credit-section {
     font-size: var(--type-body);
     line-height: 1.5;
     letter-spacing: 0.01em;
-    max-width: 48rem;
+    max-width: 64rem;
   }
 
   strong {
@@ -488,10 +778,36 @@ section.credit-section {
   }
 }
 
+.credit-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-2);
+  margin-left: calc(-1 * var(--space-2));
+  background: none;
+  border: none;
+  border-radius: 0.75rem;
+  color: var(--color-text-primary);
+  font-family: var(--font-body);
+  font-size: var(--type-body);
+  text-decoration: underline;
+  text-underline-offset: 0.3rem;
+  cursor: pointer;
+  transition: background-color 0.08s ease;
+
+  &:active {
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--color-text-primary);
+    outline-offset: -3px;
+  }
+}
+
 .portal-field {
   display: block;
   margin: var(--space-3) 0;
-  max-width: 48rem;
 
   span {
     display: block;
@@ -505,6 +821,8 @@ section.credit-section {
   }
 
   input {
+    /* Full column. A 48rem cap stopped the underline mid screen and
+       clipped long URLs and token dots at the field edge. */
     width: 100%;
     box-sizing: border-box;
     background: none;
@@ -513,9 +831,13 @@ section.credit-section {
     color: var(--color-text-primary);
     font-family: var(--font-body);
     font-size: var(--type-row);
-    min-height: var(--row-height);
+    min-height: var(--settings-row);
     padding: 0 0.125rem;
     outline: none;
+
+    &:focus {
+      border-bottom: 3px solid #fff;
+    }
 
     &::placeholder {
       color: var(--color-text-muted);
@@ -529,6 +851,15 @@ section.credit-section {
   font-size: var(--type-body);
   line-height: 1.5;
   letter-spacing: 0.01em;
-  max-width: 48rem;
+  max-width: 64rem;
+}
+
+.portal-error {
+  color: #ff8a80;
+  font-family: var(--font-body);
+  font-size: var(--type-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.5;
+  max-width: 64rem;
 }
 </style>

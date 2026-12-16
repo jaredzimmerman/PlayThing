@@ -123,21 +123,42 @@ function writeColor(name: string, rgb: RGBColor) {
  * Animate a set of CSS colour variables to their new values together.
  * Cancels any colour animation already running: the latest track wins.
  */
-export function animateCssColors(targets: Record<string, RGBColor>, duration: number) {
+export function animateCssColors(
+  targets: Record<string, RGBColor>,
+  duration: number,
+  // Numeric variables on the same clock (the adaptive Blur scrim), so
+  // the scrim deepens with the cover instead of snapping ahead of it.
+  numbers: Record<string, number> = {}
+) {
   if (colorAnimationId !== null) cancelAnimationFrame(colorAnimationId)
   colorAnimationId = null
   const entries = Object.entries(targets)
-  if (entries.length === 0) return
+  const numberEntries = Object.entries(numbers)
+  if (entries.length === 0 && numberEntries.length === 0) return
+  const writeNumber = (name: string, value: number) =>
+    document.documentElement.style.setProperty(name, value.toFixed(3))
   if (duration <= 0) {
     entries.forEach(([name, rgb]) => writeColor(name, rgb))
+    numberEntries.forEach(([name, value]) => writeNumber(name, value))
     return
   }
   const from = new Map(entries.map(([name]) => [name, currentColor(name)]))
+  const numbersFrom = new Map(
+    numberEntries.map(([name, value]) => {
+      const shown = parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(name)
+      )
+      return [name, Number.isFinite(shown) ? shown : value]
+    })
+  )
   const start = performance.now()
   const frame = (now: number) => {
     const t = Math.min(1, (now - start) / duration)
     const eased = easeInOutCubic(t)
     entries.forEach(([name, rgb]) => writeColor(name, mixColors(from.get(name)!, rgb, eased)))
+    numberEntries.forEach(([name, value]) =>
+      writeNumber(name, numbersFrom.get(name)! + (value - numbersFrom.get(name)!) * eased)
+    )
     colorAnimationId = t < 1 ? requestAnimationFrame(frame) : null
   }
   colorAnimationId = requestAnimationFrame(frame)

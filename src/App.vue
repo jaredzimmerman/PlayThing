@@ -1,7 +1,12 @@
 <template>
   <SplashScreen v-if="showSplashScreen" />
-  <KeyboardShortcuts v-if="showShortcuts" />
-  <RouterView v-else />
+  <!-- Help is an overlay, not a replacement: the v-else unmounted the
+       screen under it, so opening gestures from Settings lost the
+       settings scroll and the player state with it. -->
+  <template v-else>
+    <RouterView />
+    <KeyboardShortcuts v-if="showShortcuts" />
+  </template>
 </template>
 
 <script lang="ts" setup>

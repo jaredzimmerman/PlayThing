@@ -6,11 +6,10 @@
     <div class="controls">
       <button
         type="button"
-        class="control-btn"
+        class="control-btn control-btn--off"
         v-show="!shuffleState"
         @click="shuffle(true)"
         aria-label="Enable shuffle"
-        style="opacity: 0.65"
       >
         <Shuffle />
       </button>
@@ -20,7 +19,6 @@
         v-show="shuffleState"
         @click="shuffle(false)"
         aria-label="Disable shuffle"
-        style="opacity: 1"
       >
         <Shuffle1 />
       </button>
@@ -62,11 +60,10 @@
 
       <button
         type="button"
-        class="control-btn"
+        class="control-btn control-btn--off"
         v-show="repeatState === 'off'"
         @click="repeat('context')"
         aria-label="Enable repeat mode"
-        style="opacity: 0.65"
       >
         <Repeat />
       </button>
@@ -76,7 +73,6 @@
         v-show="repeatState === 'context'"
         @click="repeat('track')"
         aria-label="Enable repeat track mode"
-        style="opacity: 1"
       >
         <Repeat1 />
       </button>
@@ -86,7 +82,6 @@
         v-show="repeatState === 'track'"
         @click="repeat('off')"
         aria-label="Disable repeat"
-        style="opacity: 1"
       >
         <Repeat2 />
       </button>
@@ -167,8 +162,8 @@ const { isPlaying, shuffleState, repeatState } = storeToRefs(spotifyStore)
 }
 
 .controls svg {
-  fill: var(--controls-color);
-  stroke: var(--controls-color);
+  fill: var(--controls-color, #d6d6d6);
+  stroke: var(--controls-color, #d6d6d6);
   /* v4 optical sizing: the secondary SVGs now carry normalized 64×64
      viewBoxes centered on each glyph (width/height attrs removed so
      SVGO keeps the viewBox), so CSS size scales the glyph instead of
@@ -213,21 +208,47 @@ const { isPlaying, shuffleState, repeatState } = storeToRefs(spotifyStore)
   height: 7.5rem;
 }
 
-/* Focus ring comes from the global 3px white :focus-visible rule
-   (main.css) — one focus system everywhere (100x-judge F53). */
+/* The global 3px focus ring (main.css), in the page ink: a white
+   ring vanished on a light Match page (qa2-player). */
+.controls button:focus-visible {
+  outline-color: var(--player-text-color, #fff);
+}
 
+/* Rendered opacities the colour solver knows about (colors.ts works
+   at the 0.8 off glyphs). The old inline 0.65 plus dead
+   .shuffleButton/.repeatButton rules put the off states near 2:1 on
+   mid-tone pages. On and off still read apart: full strength plus
+   the state dot in the glyph. */
 .nextButton,
 .backButton {
-  opacity: 0.75;
+  opacity: 0.88;
 }
 
-.nextButton:active,
-.backButton:active {
+.controls .control-btn--off {
+  opacity: 0.8;
+}
+
+/* Pressed, every playback button: the cover tone as a disc, full
+   opacity, a 0.94 settle. The WebView square flash is off globally
+   and this is what replaces it. */
+.controls button {
+  border-radius: 50%;
+  transition:
+    transform 90ms ease,
+    background-color 90ms ease,
+    opacity 90ms ease;
+}
+
+.controls button:active {
   opacity: 1;
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--controls-color, #d6d6d6) 30%, transparent);
 }
 
-.shuffleButton,
-.repeatButton {
-  opacity: 0.5;
+/* The solid Pause glyph nearly fills its button, so the disc alone
+   was subtle there. The glyph itself goes to page ink while pressed. */
+.controls button:active svg {
+  fill: var(--player-text-color, #fff);
+  stroke: var(--player-text-color, #fff);
 }
 </style>

@@ -74,7 +74,11 @@ function openPicker() {
   gap: var(--space-2);
   min-height: 4.5rem;
   padding: 0 var(--space-4);
-  max-width: calc(100vw - (2 * var(--page-margin)));
+  /* Regular layouts: the chip ends at the art's right edge. Uncapped,
+     a long Spotify device name ran 400px into the text column. The
+     dot sits on the art's left edge, so the cap is the art plus the
+     pill's own inset. Centered art and text-only override below. */
+  max-width: calc(var(--art-regular-size) + var(--space-4) + 1px);
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.45);
@@ -85,10 +89,30 @@ function openPicker() {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  line-height: 1;
   cursor: pointer;
   transition:
     opacity 0.5s ease,
-    transform 0.5s ease;
+    transform 0.5s ease,
+    background-color 90ms ease,
+    border-color 90ms ease;
+
+  /* Pressed in the cover tone, like the playback buttons. The settle
+     is quicker than the show and hide drift it shares a property with. */
+  &:active {
+    transform: scale(0.94);
+    transition-duration: 90ms;
+    background: color-mix(
+      in srgb,
+      var(--controls-color, #d6d6d6) 38%,
+      rgba(0, 0, 0, 0.62)
+    );
+    border-color: var(--controls-color, #d6d6d6);
+  }
+
+  &:focus-visible {
+    outline-color: var(--player-text-color, #fff);
+  }
 
   &--hidden {
     opacity: 0;

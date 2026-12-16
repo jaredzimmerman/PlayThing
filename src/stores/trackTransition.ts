@@ -2,7 +2,12 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { defineStore, storeToRefs } from 'pinia'
 import { useSpotifyStore } from './spotify'
 import { useSettingsStore } from './settings'
-import { applyPreparedColours, prepareAppColours, type PreparedCover } from '@/utils/colors'
+import {
+  applyNeutralColours,
+  applyPreparedColours,
+  prepareAppColours,
+  type PreparedCover
+} from '@/utils/colors'
 import {
   TRACK_TRANSITION_EVENT,
   preloadImage,
@@ -106,12 +111,18 @@ export const useTrackTransitionStore = defineStore('trackTransition', () => {
       applyPreparedColours(settingsStore, prepared, duration)
     } else if (!preparationDone) {
       // Timed out above. When the colours do arrive, animate them in,
-      // but only if this cover is still the one on screen.
+      // but only if this cover is still the one on screen. A fetch
+      // that finally fails lands on the neutral palette, not on the
+      // previous cover's colours.
       void preparation.then(() => {
-        if (gen === generation && prepared && displayedTrack.value?.art === track.art) {
-          applyPreparedColours(settingsStore, prepared)
-        }
+        if (gen !== generation || displayedTrack.value?.art !== track.art) return
+        if (prepared) applyPreparedColours(settingsStore, prepared)
+        else applyNeutralColours()
       })
+    } else if (artChanged || !track.art) {
+      // Missing art, or art that would not load or extract. Same
+      // neutral palette as boot, on the transition clock.
+      applyNeutralColours(duration)
     }
   }
 

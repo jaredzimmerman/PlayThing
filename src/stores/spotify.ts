@@ -34,11 +34,27 @@ export interface ExternalTransport {
 // Assistant pushes in Spotify shape (artists with a name only, an album
 // with a name and one image). These are the fields read below, all
 // optional, and the runtime guards at each read stay as they were.
+interface PlaybackImage {
+  url?: string
+  width?: number | null
+}
+
 interface PlaybackItemFields {
   artists?: Array<{ name: string }>
-  show?: { name?: string } | null
+  show?: { name?: string; images?: PlaybackImage[] } | null
   publisher?: string
-  album?: { name?: string; images?: Array<{ url?: string }> } | null
+  album?: { name?: string; images?: PlaybackImage[] } | null
+  // Episodes carry their own art here, with the show art behind it.
+  images?: PlaybackImage[]
+}
+
+// Spotify orders images widest first, but the partial items other
+// sources push in this shape owe no such promise. Take the widest
+// declared image; undeclared widths keep their order.
+function widestImage(images?: PlaybackImage[]): string {
+  const usable = (images ?? []).filter((image) => image.url)
+  if (!usable.length) return ''
+  return [...usable].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0].url ?? ''
 }
 
 // Spotify PKCE refresh tokens rotate. The SDK cache has no
@@ -90,6 +106,13 @@ export const useSpotifyStore = defineStore(
     //const player = ref<any>(null)
     //const playbackState = shallowRef<any | null>(null)
     const authenticated = ref(false)
+    // The authorise screen reads these. Failures used to go to
+    // console.error only, so a failed Connect looked like nothing
+    // happened, and an expired session looked like a first run
+    // (QA Dec 15, 2026).
+    const authenticating = ref(false)
+    const authError = ref('')
+    const profileName = ref('')
     const currentDeviceID = ref('')
     const recentlyPlayedTracks = ref<PlayHistory[]>([])
 
@@ -198,17 +221,18 @@ export const useSpotifyStore = defineStore(
 
     const albumName = computed(() => {
       const item = playbackState.value?.item as PlaybackItemFields | null | undefined
-      return item?.album?.name ?? ''
+      return item?.album?.name ?? item?.show?.name ?? ''
     })
 
     const albumArtURL = computed(() => {
-      // The API can return a state with item == null (e.g. during transitions)
-      // and some tracks have no album images — guard against both.
+      // The API can return a state with item == null (e.g. during
+      // transitions) and some tracks have no images at all. Tracks
+      // read the album; episodes have no album and used to show the
+      // placeholder while their episode and show art sat unused in
+      // the same payload (qa2-player).
       const item = playbackState.value?.item as PlaybackItemFields | null | undefined
-      // `!images?.length` covers undefined images too (F30: the old
-      // `=== 0` check let undefined through to images[0] and threw).
-      if (item == null || item.album == null || !item.album.images?.length) return ''
-      return item.album.images[0].url ?? ''
+      if (item == null) return ''
+      return widestImage(item.album?.images) || widestImage(item.images) || widestImage(item.show?.images)
     })
 
     const shuffleState = computed(() => {
@@ -266,32 +290,63 @@ export const useSpotifyStore = defineStore(
     // code is the route query value (a string, null, or a list when the
     // parameter repeats). Only its presence is tested; the SDK reads the
     // code itself from the redirect URL.
-    function authenticate(code: string | Array<string | null> | null = null) {
+    // userInitiated separates the Connect button from the silent
+    // restore on boot: the restore only runs when a token exists, so
+    // its failure means the session expired, and the screen should
+    // say that instead of a generic connect error.
+    function authenticate(
+      code: string | Array<string | null> | null = null,
+      userInitiated = false
+    ) {
+      authenticating.value = true
+      authError.value = ''
+      const failed = (err: unknown) => {
+        console.error('Spotify authentication failed:', err)
+        authenticated.value = false
+        authError.value =
+          code || userInitiated
+            ? 'Could not connect to Spotify. Check the connection and try again.'
+            : 'Your Spotify session expired. Connect again to keep playing.'
+      }
+      const done = () => (authenticating.value = false)
       if (code) {
         apiClient
           .authenticate()
           .then((res) => {
+            if (!res.authenticated) throw new Error('Spotify returned no session')
             authenticated.value = res.authenticated
             accessToken.value = res.accessToken
             initPlayer()
+            void loadProfileName()
           })
-          .catch((err) => {
-            console.error('Spotify authentication failed:', err)
-          })
+          .catch(failed)
+          .finally(done)
       } else {
         // Attempt a silent re-authentication using any stored tokens.
+        // With no token this is also the Connect button's path: the SDK
+        // redirects to Spotify to authorize.
         apiClient.currentUser
           .profile()
-          .then(() => apiClient.getAccessToken())
+          .then((profile) => {
+            profileName.value = profile.display_name ?? ''
+            return apiClient.getAccessToken()
+          })
           .then((res) => {
             accessToken.value = res
             authenticated.value = true
             console.info('PlayThing Spotify authenticated')
             initPlayer()
           })
-          .catch((err) => {
-            console.error('Spotify authentication failed:', err)
-          })
+          .catch(failed)
+          .finally(done)
+      }
+    }
+
+    async function loadProfileName() {
+      try {
+        profileName.value = (await apiClient.currentUser.profile()).display_name ?? ''
+      } catch {
+        // Settings falls back to a plain Connected line.
       }
     }
 
@@ -346,14 +401,30 @@ export const useSpotifyStore = defineStore(
       void fetchPlaybackState()
     }
 
+    // Recents and Liked Songs can be tapped with no device chosen yet
+    // (cold start, or Music Assistant was the last source). Pick the
+    // active Spotify device, else the first one Spotify can see.
+    async function spotifyDeviceId(): Promise<string> {
+      if (currentDeviceID.value) return currentDeviceID.value
+      await fetchDevices()
+      const device = availableDevices.value.find((d) => d.is_active) ?? availableDevices.value[0]
+      if (device) currentDeviceID.value = device.id
+      return currentDeviceID.value
+    }
+
     function play(tracks: string[] | null = null) {
-      if (playbackSource.value === 'ma' && externalTransport) {
+      // Named tracks are Spotify URIs, so they go to Spotify even while
+      // Music Assistant is the source. Routing them to the external
+      // transport resumed the MA queue and ignored the tap.
+      if (!tracks && playbackSource.value === 'ma' && externalTransport) {
         externalTransport.play()
         return
       }
       if (tracks) {
-        apiClient?.player
-          .startResumePlayback(currentDeviceID.value, undefined, tracks)
+        void spotifyDeviceId()
+          .then((deviceId) =>
+            apiClient?.player.startResumePlayback(deviceId, undefined, tracks)
+          )
           .catch(onTransportError)
       } else {
         apiClient?.player.startResumePlayback(currentDeviceID.value).catch(onTransportError)
@@ -496,14 +567,41 @@ export const useSpotifyStore = defineStore(
         })
     }
 
+    // The Liked Songs tile was dead (QA Dec 15, 2026). The scope was
+    // already granted (user-library-read), so it plays the newest
+    // saved tracks. Returns a human error for the tile, or ''.
+    async function playLikedSongs(): Promise<string> {
+      if (!authenticated.value) return 'Connect Spotify to play Liked Songs.'
+      try {
+        const saved = await apiClient.currentUser.tracks.savedTracks(50)
+        const uris = (saved.items ?? [])
+          .map((item) => item.track?.uri)
+          .filter((uri): uri is string => !!uri && uri.startsWith('spotify:track:'))
+        if (!uris.length) return 'No liked songs yet.'
+        const deviceId = await spotifyDeviceId()
+        if (!deviceId) return 'No Spotify device is available. Open Spotify somewhere first.'
+        await apiClient.player.startResumePlayback(deviceId, undefined, uris)
+        return ''
+      } catch (err) {
+        console.error('Liked Songs failed:', err)
+        return 'Could not play Liked Songs. Try again.'
+      }
+    }
+
     function logout() {
       // player.disconnect()
       accessToken.value = null
       authenticated.value = false
+      profileName.value = ''
+      authError.value = ''
     }
 
     return {
       authenticated,
+      authenticating,
+      authError,
+      profileName,
+      playLikedSongs,
       accessToken,
       //playbackState,
       trackID,

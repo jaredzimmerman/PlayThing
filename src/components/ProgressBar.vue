@@ -84,7 +84,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   // background: var(--color-text-primary);
-  background: var(--progress-color, var(--controls-color));
+  background: var(--progress-color, var(--controls-color, #d6d6d6));
   opacity: 0.5;
   z-index: 1;
   width: 100%;
@@ -94,13 +94,13 @@ onUnmounted(() => {
   position: relative;
   height: 100%;
   // background: var(--color-text-primary);
-  background: var(--progress-color, var(--controls-color));
+  background: var(--progress-color, var(--controls-color, #d6d6d6));
   text-align: center;
   line-height: 20px;
   z-index: 2;
   /* Width is driven frame by frame in JS, live during a track and
      eased across a track change. A CSS transition on top only lags it. */
-  border: 1px solid var(--progress-color, var(--controls-color));
+  /* No border: at 0% the 1px sides still painted a 2px fill. */
   border-radius: var(--art-radius);
 }
 </style>

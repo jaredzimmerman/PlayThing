@@ -4,6 +4,12 @@
  * First-run / login screen. Rewritten for PlayThing-Portal (100x-judge
  * F47): Portal+ kitchen copy, type on the 10-foot scale, product
  * palette (no Spotify green, no developer links).
+ *
+ * QA Dec 15, 2026: the buttons used --space-5, which the scale never
+ * defined, so the margin and the whole padding shorthand were invalid
+ * and the pills touched with the label at both edges. On the real
+ * scale now, and scripts/check-css-vars.mjs keeps it that way. The
+ * screen also had no loading, error, or expired state.
  */
 .authorise {
   align-items: center;
@@ -14,15 +20,14 @@
   height: 100vh;
   justify-content: center;
   padding: var(--page-margin);
+  box-sizing: border-box;
   font-family: var(--font-body);
   text-align: center;
 
-  &__heading {
-    font-size: var(--type-screen-title);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    margin: 0 0 var(--space-4);
+  &__logo {
+    width: min(30rem, 70vw);
+    height: auto;
+    margin: 0 0 var(--space-6);
   }
 
   &__copy {
@@ -32,35 +37,61 @@
     margin: 0 0 var(--space-6);
   }
 
-  &__button {
+  &__error {
+    max-width: 60rem;
+    color: #ff8a80;
+    font-size: var(--type-body);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.4;
+    margin: 0 0 var(--space-4);
+  }
+
+  &__button,
+  &__settings {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
     background: none;
-    border: 3px solid #fff;
     border-radius: 999px;
     color: #fff;
     font-family: var(--font-body);
-    font-size: var(--type-section);
     font-weight: var(--font-weight-semibold);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     cursor: pointer;
     min-height: var(--touch-min);
+    transition:
+      background-color 0.08s ease,
+      color 0.08s ease;
+
+    &:active:not(:disabled) {
+      background: #fff;
+      color: #000;
+    }
+
+    &:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 4px;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.65;
+    }
+  }
+
+  &__button {
+    border: 3px solid #fff;
+    font-size: var(--type-section);
     padding: var(--space-2) var(--space-6);
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-3);
   }
 
   &__settings {
-    background: none;
     border: 2px solid rgba(255, 255, 255, 0.4);
-    border-radius: 999px;
-    color: #fff;
-    font-family: var(--font-body);
     font-size: var(--type-label);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    cursor: pointer;
-    min-height: var(--touch-min);
-    padding: var(--space-2) var(--space-5);
+    padding: var(--space-2) var(--space-6);
     margin-bottom: var(--space-4);
   }
 
